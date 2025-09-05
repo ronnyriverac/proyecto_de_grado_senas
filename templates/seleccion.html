@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seleccionar Módulo — Plataforma LSB</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+  <style>
+    body{
+      min-height:100vh;
+      background: radial-gradient(1200px 800px at 70% 10%, rgba(13, 110, 253, .25), transparent),
+                  radial-gradient(1000px 700px at 0% 100%, rgba(102, 16, 242, .25), transparent),
+                  #0b0e14;
+      color:#e7e7e7;
+      display:flex; flex-direction:column;
+    }
+    .card-surface{
+      background: rgba(20,23,31,.9);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:18px;
+      box-shadow:0 12px 30px rgba(0,0,0,.35);
+    }
+    .btn-modulo{
+      width:100%; padding:18px; font-size:1.05rem; font-weight:600;
+      border-radius:12px; border:none; transition:transform .15s ease-in-out;
+    }
+    .btn-modulo:hover{ transform: translateY(-1px); }
+    .btn-abecedario   { background: linear-gradient(135deg,#0d6efd,#0b5ed7); color:#fff; }
+    .btn-palabras     { background: linear-gradient(135deg,#6610f2,#520dc2); color:#fff; }
+    .btn-movimiento   { background: linear-gradient(135deg,#0ea5e9,#0b94d1); color:#fff; }
+    .btn-entrenamiento{ background: linear-gradient(135deg,#198754,#157347); color:#fff; }
+    .btn-resultados   { background: linear-gradient(135deg,#dc3545,#bb2d3b); color:#fff; }
+    .btn-crud         { background: linear-gradient(135deg,#6f42c1,#59359a); color:#fff; }
+    .badge-role{
+      background:rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.12);
+      color:#e7e7e7; border-radius:999px; padding:.35rem .75rem; font-size:.85rem;
+    }
+    footer{ color:#9aa0a6; }
+  </style>
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav class="navbar navbar-dark">
+    <div class="container py-3 d-flex align-items-center justify-content-between">
+      <a class="navbar-brand fw-bold" href="{{ url_for('inicio') }}">Plataforma LSB</a>
+      <div class="d-flex align-items-center gap-2">
+        {% set u = session.get('usuario') or {} %}
+        {% set nombre = (u.get('nombre') or 'Usuario') %}
+        {% set rol = ((u.get('rol') or 'estudiante')|lower) %}
+        <span class="badge-role">
+          <i class="bi bi-person-badge me-1"></i>{{ nombre }} — {{ rol|title }}
+        </span>
+        <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
+          <i class="bi bi-box-arrow-right me-1"></i> Salir
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container flex-fill my-4">
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('inicio') }}">Inicio</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Seleccionar módulo</li>
+      </ol>
+    </nav>
+
+    <!-- ================= ESTUDIANTE ================= -->
+    {% if rol == 'estudiante' %}
+    <div class="row justify-content-center">
+      <div class="col-lg-7 col-md-9">
+        <div class="card-surface p-5 text-center">
+          <h2 class="fw-bold mb-3">🧭 Selecciona un módulo</h2>
+          <p class="text-secondary mb-4">Elige un módulo de aprendizaje.</p>
+          <div class="d-grid gap-3">
+            <a href="{{ url_for('modulo_abecedario') }}" class="btn btn-modulo btn-abecedario">
+              <i class="bi bi-alphabet me-2"></i> Abecedario
+            </a>
+            <a href="{{ url_for('modulo_palabras_basicas') }}" class="btn btn-modulo btn-palabras">
+              <i class="bi bi-translate me-2"></i> Palabras básicas (estáticas)
+            </a>
+            <a href="{{ url_for('modulo_palabras_movimiento') }}" class="btn btn-modulo btn-movimiento">
+              <i class="bi bi-activity me-2"></i> Palabras en movimiento
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- ================= DOCENTE ================= -->
+    {% if rol == 'docente' %}
+    <div class="row justify-content-center">
+      <div class="col-lg-6 col-md-8">
+        <div class="card-surface p-5 text-center">
+          <h2 class="fw-bold mb-3">📊 Tablas & CRUD</h2>
+          <p class="text-secondary mb-4">Consulta y administra registros del módulo Abecedario.</p>
+          <div class="d-grid gap-3">
+            <a href="{{ url_for('ver_registros_abecedario') }}" class="btn btn-modulo btn-abecedario">
+              <i class="bi bi-table me-2"></i> Registros — Abecedario (lectura)
+            </a>
+            <a href="{{ url_for('ver_resultados') }}" class="btn btn-modulo btn-resultados">
+              <i class="bi bi-clipboard2-check me-2"></i> Registros — Completos (lectura)
+            </a>
+            <a href="{{ url_for('ab_list') }}" class="btn btn-modulo btn-crud">
+              <i class="bi bi-wrench-adjustable-circle me-2"></i> Panel CRUD — Abecedario
+            </a>
+          </div>
+          <p class="text-secondary small mt-4 mb-0">
+            El panel CRUD permite crear, editar y eliminar registros del módulo Abecedario.
+          </p>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- ================= SERVICIO ================= -->
+    {% if rol == 'servicio' %}
+    <div class="row justify-content-center">
+      <div class="col-lg-6 col-md-8">
+        <div class="card-surface p-5 text-center">
+          <h2 class="fw-bold mb-3">🛠️ Entrenamiento</h2>
+          <p class="text-secondary mb-4">Acceso técnico para capturar y etiquetar datos.</p>
+          <div class="d-grid gap-3">
+            <a href="{{ url_for('entrenar') }}" class="btn btn-modulo btn-entrenamiento">
+              <i class="bi bi-bullseye me-2"></i> Entrenamiento (estáticas y movimiento)
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if rol not in ['estudiante','docente','servicio'] %}
+    <div class="row justify-content-center">
+      <div class="col-lg-6 col-md-8">
+        <div class="card-surface p-5 text-center">
+          <h2 class="fw-bold mb-3">Rol no reconocido</h2>
+          <p class="text-secondary">Vuelve a iniciar sesión o contacta al administrador.</p>
+          <a class="btn btn-outline-light" href="{{ url_for('logout') }}">
+            <i class="bi bi-box-arrow-right me-1"></i> Salir
+          </a>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  </main>
+
+  <footer class="container text-center py-4">
+    <small>© {{ 2025 }} Plataforma LSB — Proyecto académico Univalle SC</small>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

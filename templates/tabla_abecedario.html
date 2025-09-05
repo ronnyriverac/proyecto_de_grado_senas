@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Registros del Módulo Abecedario — Plataforma LSB</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+  <style>
+    body{
+      min-height:100vh;
+      background: radial-gradient(1200px 800px at 70% 10%, rgba(13,110,253,.25), transparent),
+                  radial-gradient(1000px 700px at 0% 100%, rgba(102,16,242,.25), transparent),
+                  #0b0e14;
+      color:#e7e7e7;
+      display:flex; flex-direction:column;
+    }
+    .card-surface{
+      background:rgba(20,23,31,.92);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:18px;
+      box-shadow:0 12px 30px rgba(0,0,0,.35);
+    }
+    .table thead th{
+      position:sticky; top:0; z-index:2;
+      background:rgba(12,14,20,.95);
+      color:#fff;
+    }
+    .table-hover tbody tr:hover{ background:rgba(255,255,255,.03); }
+    .sortable{ cursor:pointer; user-select:none; white-space:nowrap; }
+    .sortable .indicator{ opacity:.35; margin-left:.25rem; }
+    .sortable.asc .indicator{ opacity:1; transform:rotate(180deg); }
+    .badge-soft{
+      background:rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.12);
+      color:#e7e7e7;
+    }
+    footer{ color:#9aa0a6; }
+    .tools .form-control{ background:#0f121a; color:#e7e7e7; border-color:rgba(255,255,255,.15); }
+    .btn-gradient{ background:linear-gradient(135deg,#0d6efd,#6610f2); border:none; }
+    .btn-gradient:hover{ filter:brightness(1.05); }
+    .form-control, .form-select{ background:#0f121a; color:#e7e7e7; border-color:rgba(255,255,255,.15); }
+    .modal-content{ background:rgba(20,23,31,.98); color:#e7e7e7; border:1px solid rgba(255,255,255,.08); }
+  </style>
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav class="navbar navbar-dark">
+    <div class="container py-3 d-flex align-items-center justify-content-between">
+      <a class="navbar-brand fw-bold" href="{{ url_for('inicio') }}">Plataforma LSB</a>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('inicio') }}" class="btn btn-outline-light btn-sm">
+          <i class="bi bi-house-door-fill me-1"></i> Inicio
+        </a>
+        <a href="{{ url_for('seleccion') }}" class="btn btn-outline-light btn-sm">
+          <i class="bi bi-grid-3x3-gap-fill me-1"></i> Menú
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container flex-fill my-4">
+    <!-- Breadcrumbs -->
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('inicio') }}">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('seleccion') }}">Seleccionar módulo</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Registros del Abecedario</li>
+      </ol>
+    </nav>
+
+    <div class="card-surface p-3 p-md-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
+        <div>
+          <h2 class="h4 mb-0">Registros del Módulo Abecedario</h2>
+          <small class="text-secondary">Historial de sesiones guardadas por los estudiantes</small>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span class="badge badge-soft rounded-pill px-3 py-2">
+            <i class="bi bi-list-check me-1"></i>
+            Filas visibles: <span id="contadorVisibles">0</span>
+          </span>
+
+          <!-- NUEVO: botón NUEVO (abre modal crear) -->
+          <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#modalNuevo">
+            <i class="bi bi-plus-lg me-1"></i> Nuevo
+          </button>
+
+          <button id="btnCsv" class="btn btn-gradient btn-sm">
+            <i class="bi bi-download me-1"></i> Exportar CSV
+          </button>
+          <a href="{{ url_for('seleccion') }}" class="btn btn-outline-light btn-sm">
+            <i class="bi bi-arrow-left-circle me-1"></i> Volver al Menú
+          </a>
+        </div>
+      </div>
+
+      <div class="tools d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
+        <input id="filtro" type="search" class="form-control" placeholder="Buscar… (nombre, apellido, fecha)">
+        <div class="d-flex gap-2">
+          <!-- Espacio para futuros filtros -->
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table id="tabla" class="table table-dark table-bordered table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th class="sortable" data-col="0">ID <i class="bi bi-caret-up-fill indicator"></i></th>
+              <th class="sortable" data-col="1">Nombre <i class="bi bi-caret-up-fill indicator"></i></th>
+              <th class="sortable" data-col="2">Apellido <i class="bi bi-caret-up-fill indicator"></i></th>
+
+              {% if not sin_bio %}
+                <th class="sortable" data-col="3">BPM <i class="bi bi-caret-up-fill indicator"></i></th>
+                <th class="sortable" data-col="4">Distancia (cm) <i class="bi bi-caret-up-fill indicator"></i></th>
+                <th class="sortable" data-col="5">Puntaje <i class="bi bi-caret-up-fill indicator"></i></th>
+                <th class="sortable" data-col="6">Fecha <i class="bi bi-caret-up-fill indicator"></i></th>
+                <th>Acciones</th>
+              {% else %}
+                <th class="sortable" data-col="3">Puntaje <i class="bi bi-caret-up-fill indicator"></i></th>
+                <th class="sortable" data-col="4">Fecha <i class="bi bi-caret-up-fill indicator"></i></th>
+                <th>Acciones</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in registros %}
+            <tr id="row-{{ r.id }}">
+              <td>{{ r.id }}</td>
+              <td>{{ r.nombre }}</td>
+              <td>{{ r.apellido }}</td>
+
+              {% if not sin_bio %}
+                <td>{{ r.bpm if r.bpm is not none else '—' }}</td>
+                <td>{{ r.distancia if r.distancia is not none else '—' }}</td>
+                <td>{{ r.puntaje }}</td>
+                <td>
+                  {% if r.fecha %}
+                    {{ r.fecha }}
+                  {% else %}—{% endif %}
+                </td>
+              {% else %}
+                <td>{{ r.puntaje }}</td>
+                <td>
+                  {% if r.fecha %}
+                    {{ r.fecha }}
+                  {% else %}—{% endif %}
+                </td>
+              {% endif %}
+
+              <td class="text-nowrap">
+                <!-- Botón EDITAR (abre modal y precarga datos con data-*) -->
+                <button
+                  class="btn btn-sm btn-primary me-1"
+                  data-bs-toggle="modal" data-bs-target="#modalEditar"
+                  data-id="{{ r.id }}"
+                  data-nombre="{{ r.nombre }}"
+                  data-apellido="{{ r.apellido }}"
+                  {% if not sin_bio %}
+                    data-bpm="{{ r.bpm if r.bpm is not none else '' }}"
+                    data-distancia="{{ r.distancia if r.distancia is not none else '' }}"
+                  {% endif %}
+                  data-puntaje="{{ r.puntaje }}"
+                  data-edit-url="{{ url_for('ab_list_edit', rid=r.id) }}"
+                >
+                  <i class="bi bi-pencil-square"></i>
+                </button>
+
+                <!-- Botón ELIMINAR (form POST) -->
+                <form action="{{ url_for('ab_list_delete', rid=r.id) }}" method="post" style="display:inline">
+                  <button class="btn btn-sm btn-danger" data-delete>
+                    <i class="bi bi-trash3"></i>
+                  </button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Estado vacío -->
+      <div id="estadoVacio" class="text-center text-secondary py-4" style="display:none;">
+        <i class="bi bi-inboxes" style="font-size:2rem;"></i>
+        <p class="mt-2 mb-0">No hay registros que coincidan con tu búsqueda.</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- ============== MODAL NUEVO ============== -->
+  <div class="modal fade" id="modalNuevo" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" method="post" action="{{ url_for('ab_list_new') }}">
+        <div class="modal-header">
+          <h5 class="modal-title">Nuevo registro (Abecedario)</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Nombre</label>
+              <input name="nombre" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Apellido</label>
+              <input name="apellido" class="form-control" required>
+            </div>
+
+            {% if not sin_bio %}
+            <div class="col-md-6">
+              <label class="form-label">BPM</label>
+              <input name="bpm" class="form-control" placeholder="Opcional">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Distancia</label>
+              <input name="distancia" class="form-control" placeholder="Opcional">
+            </div>
+            {% endif %}
+
+            <div class="col-md-6">
+              <label class="form-label">Puntaje</label>
+              <input type="number" name="puntaje" class="form-control" min="0" max="100" value="100" required>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button class="btn btn-success">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============== MODAL EDITAR ============== -->
+  <div class="modal fade" id="modalEditar" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <!-- La acción se setea dinámicamente con data-edit-url -->
+      <form id="formEditar" class="modal-content" method="post" action="#">
+        <div class="modal-header">
+          <h5 class="modal-title">Editar registro</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="editId">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Nombre</label>
+              <input name="nombre" id="editNombre" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Apellido</label>
+              <input name="apellido" id="editApellido" class="form-control" required>
+            </div>
+
+            {% if not sin_bio %}
+            <div class="col-md-6">
+              <label class="form-label">BPM</label>
+              <input name="bpm" id="editBpm" class="form-control" placeholder="Opcional">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Distancia</label>
+              <input name="distancia" id="editDistancia" class="form-control" placeholder="Opcional">
+            </div>
+            {% endif %}
+
+            <div class="col-md-6">
+              <label class="form-label">Puntaje</label>
+              <input type="number" name="puntaje" id="editPuntaje" class="form-control" min="0" max="100" required>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button class="btn btn-primary">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="container text-center py-4">
+    <small>© {{ 2025 }} Plataforma LSB — Proyecto académico Univalle SC</small>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  // --- Referencias ---
+  const filtro = document.getElementById('filtro');
+  const tbody = document.getElementById('tabla').getElementsByTagName('tbody')[0];
+  const ths = document.querySelectorAll('thead th.sortable');
+  const estadoVacio = document.getElementById('estadoVacio');
+  const contadorVisibles = document.getElementById('contadorVisibles');
+
+  // --- Contador de visibles ---
+  function actualizarContadorVisibles(){
+    let visibles = 0;
+    for (const row of tbody.rows){ if (row.style.display !== 'none') visibles++; }
+    contadorVisibles.textContent = visibles;
+    estadoVacio.style.display = visibles === 0 ? '' : 'none';
+  }
+
+  // --- Normalizaciones para sort ---
+  function normalizarNumero(txt){
+    const n = parseFloat(String(txt).replace(',','.'));
+    return isNaN(n) ? null : n;
+  }
+  function posibleFecha(txt){
+    const t = Date.parse(txt);
+    return isNaN(t) ? null : t;
+  }
+
+  // --- Búsqueda en vivo ---
+  filtro.addEventListener('input', () => {
+    const q = filtro.value.toLowerCase().trim();
+    for (const row of tbody.rows) {
+      const texto = row.innerText.toLowerCase();
+      row.style.display = texto.includes(q) ? '' : 'none';
+    }
+    actualizarContadorVisibles();
+  });
+
+  // --- Orden por columnas ---
+  let orden = { col: null, dir: 1 };
+  ths.forEach(th => th.addEventListener('click', () => {
+    const col = parseInt(th.dataset.col, 10);
+    if (orden.col === col) { orden.dir *= -1; } else { orden = { col, dir: 1 }; }
+
+    // Visual: set clase asc/desc
+    ths.forEach(t => t.classList.remove('asc', 'desc'));
+    th.classList.add(orden.dir === 1 ? 'asc' : 'desc');
+
+    const rows = Array.from(tbody.rows);
+    rows.sort((a,b) => {
+      const A = a.cells[col].innerText.trim();
+      const B = b.cells[col].innerText.trim();
+
+      // números
+      const nA = normalizarNumero(A);
+      const nB = normalizarNumero(B);
+      if (nA !== null && nB !== null) return (nA - nB) * orden.dir;
+
+      // fechas
+      const dA = posibleFecha(A);
+      const dB = posibleFecha(B);
+      if (dA !== null && dB !== null) return (dA - dB) * orden.dir;
+
+      // texto
+      return A.localeCompare(B) * orden.dir;
+    });
+
+    rows.forEach(r => tbody.appendChild(r));
+    actualizarContadorVisibles();
+  }));
+
+  // --- Exportar CSV (solo visibles) ---
+  document.getElementById('btnCsv').addEventListener('click', () => {
+    const table = document.getElementById('tabla');
+    let csv = [];
+    for (const row of table.rows) {
+      if (row.style && row.style.display === 'none') continue;
+      const cells = Array.from(row.cells).map(td => {
+        const t = td.innerText.replaceAll('"','""');
+        return `"${t}"`;
+      });
+      csv.push(cells.join(','));
+    }
+    const blob = new Blob([csv.join('\n')], {type: 'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'registros_abecedario.csv';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  // --- Modal EDITAR: precarga valores y setea action (sin Jinja en JS) ---
+  const modalEditar = document.getElementById('modalEditar');
+  if (modalEditar) {
+    modalEditar.addEventListener('show.bs.modal', (ev) => {
+      const btn = ev.relatedTarget;
+      if (!btn) return;
+
+      const id = btn.getAttribute('data-id') || '';
+      const nombre = btn.getAttribute('data-nombre') || '';
+      const apellido = btn.getAttribute('data-apellido') || '';
+      const puntaje = btn.getAttribute('data-puntaje') || '';
+      const editUrl = btn.getAttribute('data-edit-url') || '#';
+
+      const form = document.getElementById('formEditar');
+      if (form) form.setAttribute('action', editUrl);
+
+      const elId = document.getElementById('editId');
+      const elNombre = document.getElementById('editNombre');
+      const elApellido = document.getElementById('editApellido');
+      const elPuntaje = document.getElementById('editPuntaje');
+      if (elId) elId.value = id;
+      if (elNombre) elNombre.value = nombre;
+      if (elApellido) elApellido.value = apellido;
+      if (elPuntaje) elPuntaje.value = puntaje;
+
+      // Campos opcionales (BPM/Distancia) solo si existen en el DOM
+      const elBpm = document.getElementById('editBpm');
+      const elDist = document.getElementById('editDistancia');
+      if (elBpm) elBpm.value = btn.getAttribute('data-bpm') || '';
+      if (elDist) elDist.value = btn.getAttribute('data-distancia') || '';
+    });
+  }
+
+  // Init contador en carga (se complementa abajo con wireAllDeletes)
+  window.addEventListener('load', actualizarContadorVisibles);
+
+  /* ===================== AJAX EN VIVO: crear/editar/eliminar ===================== */
+
+  // Helper fetch para formularios
+  async function postForm(url, form) {
+    const res = await fetch(url, {
+      method: 'POST',
+      body: new FormData(form),
+      headers: { 'X-Requested-With': 'fetch' } // el backend responde JSON
+    });
+    if (!res.ok) throw new Error('Error ' + res.status);
+    return await res.json();
+  }
+
+  // Enlazar eliminar para una fila
+  function wireDeleteForRow(rowEl) {
+    const btn = rowEl?.querySelector('button[data-delete]');
+    if (!btn) return;
+    btn.addEventListener('click', async (ev) => {
+      ev.preventDefault();
+      const form = btn.closest('form');
+      if (!form) return;
+      const idtxt = rowEl.id?.replace('row-','') || '';
+      if (!confirm(`¿Eliminar registro #${idtxt}?`)) return;
+      const res = await fetch(form.action, { method: 'POST', headers: { 'X-Requested-With': 'fetch' } });
+      const data = await res.json();
+      if (data.ok) {
+        document.getElementById(`row-${data.id}`)?.remove();
+        actualizarContadorVisibles();
+      }
+    }, { once: true }); // evita duplicar listeners en reemplazos
+  }
+
+  // Enlazar eliminar para todas las filas existentes
+  function wireAllDeletes() {
+    document.querySelectorAll('#tabla tbody tr').forEach(wireDeleteForRow);
+  }
+
+  // Crear (modalNuevo) en vivo
+  const modalNuevo = document.getElementById('modalNuevo');
+  if (modalNuevo) {
+    const formNuevo = modalNuevo.querySelector('form');
+    formNuevo.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      try {
+        const data = await postForm(formNuevo.action, formNuevo);
+        if (data.ok) {
+          tbody.insertAdjacentHTML('afterbegin', data.html);
+          const newRow = document.getElementById(`row-${data.id}`);
+          wireDeleteForRow(newRow);
+          actualizarContadorVisibles();
+          bootstrap.Modal.getInstance(modalNuevo)?.hide();
+          formNuevo.reset();
+        }
+      } catch (e) {
+        alert('No se pudo guardar. Revisa la consola.');
+        console.error(e);
+      }
+    });
+  }
+
+  // Editar (modalEditar) en vivo
+  if (modalEditar) {
+    const formEditar = document.getElementById('formEditar');
+    formEditar.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      try {
+        const data = await postForm(formEditar.action, formEditar);
+        if (data.ok) {
+          const oldRow = document.getElementById(`row-${data.id}`);
+          const tmp = document.createElement('tbody');
+          tmp.innerHTML = data.html.trim();
+          const freshRow = tmp.firstElementChild;
+          if (oldRow) oldRow.replaceWith(freshRow);
+          wireDeleteForRow(freshRow);
+          actualizarContadorVisibles();
+          bootstrap.Modal.getInstance(modalEditar)?.hide();
+        }
+      } catch (e) {
+        alert('No se pudo actualizar. Revisa la consola.');
+        console.error(e);
+      }
+    });
+  }
+
+  // Re-enlazar al cargar
+  window.addEventListener('load', () => {
+    wireAllDeletes();
+  });
+</script>
+</html>

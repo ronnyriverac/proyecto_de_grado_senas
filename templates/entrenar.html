@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Entrenamiento de Señas — Estáticas y Movimiento</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{ --bg:#222; --fg:#fff; --accent:#28a745; --accent2:#0ea5e9; --warn:#fbbf24; --muted:#aaa; }
+    *{ box-sizing:border-box; }
+    body{
+      background:var(--bg); color:var(--fg); font-family:system-ui, Arial, sans-serif;
+      margin:0; padding:24px; display:flex; flex-direction:column; align-items:center;
+    }
+    h1{ margin:8px 0 16px; font-size:1.6rem; text-align:center; }
+    .row{ width:100%; max-width:920px; display:grid; grid-template-columns:1fr; gap:16px; }
+    .card{ background:#2a2a2a; border-radius:12px; padding:16px; }
+    .title{ margin:0 0 8px; font-size:1.2rem; }
+    .actions{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .btn{ background:var(--accent); border:none; color:#fff; padding:10px 16px; border-radius:8px; cursor:pointer; }
+    .btn:hover{ filter:brightness(1.05); }
+    .btn.secondary{ background:#444; }
+    .btn.info{ background:var(--accent2); }
+    .input, select{ padding:10px 12px; border-radius:8px; border:1px solid #444; background:#1e1e1e; color:#fff; }
+    img{ width:100%; max-width:720px; border:4px solid #fff; border-radius:12px; background:#000; }
+    .status{ color:var(--warn); margin-top:8px; }
+    .error{ color:#ff6a6a; margin-top:6px; }
+    label{ display:block; margin-bottom:6px; color:#ddd; }
+    .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    @media (max-width: 860px){ .grid2{ grid-template-columns:1fr; } }
+    .subtle{ color:#bbb; }
+    code{ background:#111; padding:2px 6px; border-radius:6px; }
+  </style>
+</head>
+<body>
+
+  <h1>Entrenamiento de Señas (Estáticas y Movimiento)</h1>
+
+  <div class="row">
+
+    <!-- ====== PANEL CÁMARA ESTÁTICAS ====== -->
+    <div class="card">
+      <h2 class="title">Cámara — Estáticas</h2>
+      <div class="actions">
+        <button class="btn" onclick="startCam()">Encender cámara</button>
+        <button class="btn secondary" onclick="stopCam()">Apagar cámara</button>
+        <button class="btn info" onclick="reloadLabels()">Recargar etiquetas</button>
+      </div>
+      <div style="margin-top:12px;">
+        <img id="cameraFeed" src="" alt="Video no disponible (¿iniciaste sesión?)">
+      </div>
+      <div id="status" class="status">Estado: Esperando acción…</div>
+      <div id="error" class="error"></div>
+    </div>
+
+    <!-- ====== PANEL ETIQUETAS ESTÁTICAS ====== -->
+    <div class="card">
+      <h2 class="title">1) Crear o seleccionar etiqueta — Estáticas</h2>
+      <div class="grid2">
+        <div>
+          <label for="labelName">Nombre de la nueva seña (estática)</label>
+          <input id="labelName" class="input" placeholder="Ej: gracias">
+          <div class="actions" style="margin-top:8px;">
+            <button class="btn" onclick="addLabel()">➕ Agregar etiqueta</button>
+          </div>
+        </div>
+        <div>
+          <label for="labelSelect">Selecciona etiqueta existente (estáticas)</label>
+          <select id="labelSelect" class="input"></select>
+          <div class="actions" style="margin-top:8px;">
+            <button class="btn" onclick="captureTap()">📸 Capturar muestra (tap)</button>
+          </div>
+        </div>
+      </div>
+      <p class="subtle" style="margin-top:8px;">
+        Flujo estático: (a) Escribe el nombre de tu seña y pulsa “Agregar etiqueta”; (b) selecciónala;
+        (c) Pulsa “Capturar muestra” cada vez que quieras guardar UNA fila en <code>keypoint.csv</code>.
+        La captura se realiza en el siguiente frame válido que llegue de la cámara.
+      </p>
+    </div>
+
+    <!-- ====== PANEL MOVIMIENTO (21 LANDMARKS) ====== -->
+    <div class="card">
+      <h2 class="title">2) Entrenar palabras en movimiento (21 landmarks, 5 s)</h2>
+
+      <!-- Controles de Cámara de Movimiento -->
+      <div class="actions">
+        <button class="btn" onclick="startMotionCam()">Encender cámara (movimiento)</button>
+        <button class="btn secondary" onclick="stopMotionCam()">Apagar cámara (movimiento)</button>
+        <button class="btn info" onclick="reloadPhLabels()">Recargar etiquetas (mov.)</button>
+      </div>
+      <div style="margin-top:12px;">
+        <img id="motionFeed" src="" alt="Video de movimiento (enciende cámara)">
+      </div>
+      <div id="statusM" class="status">Movimiento: Esperando…</div>
+      <div id="errorM" class="error"></div>
+
+      <!-- Etiquetas dinámicas + parámetros -->
+      <div class="grid2" style="margin-top:16px;">
+        <div>
+          <label for="phName">Nombre nueva etiqueta (movimiento)</label>
+          <input id="phName" class="input" placeholder="Ej: dolor_de_cabeza">
+          <div class="actions" style="margin-top:8px;">
+            <button class="btn" onclick="addPhLabel()">➕ Agregar etiqueta (mov.)</button>
+          </div>
+          <p class="subtle" style="margin-top:8px;">
+            Se guarda en <code>model/point_history_classifier/point_history_classifier_label.csv</code>.
+          </p>
+        </div>
+        <div>
+          <label for="phSelect">Selecciona etiqueta (movimiento)</label>
+          <select id="phSelect" class="input"></select>
+
+          <div class="grid2" style="margin-top:8px;">
+            <div>
+              <label for="secs">Segundos</label>
+              <input id="secs" type="number" min="1" class="input" value="5">
+            </div>
+            <div>
+              <label for="fps">FPS</label>
+              <input id="fps" type="number" min="5" max="60" class="input" value="30">
+            </div>
+          </div>
+
+          <div class="grid2" style="margin-top:8px;">
+            <div>
+              <label for="nseq"># Secuencias</label>
+              <input id="nseq" type="number" min="1" class="input" value="30">
+            </div>
+            <div style="display:flex; align-items:end;">
+              <button class="btn" style="width:100%;" onclick="startMotion()">▶️ Empezar a entrenar</button>
+            </div>
+          </div>
+
+          <p class="subtle" style="margin-top:8px;">
+            Se guardará:
+            <br>• <b>.npy</b> (T×42) en <code>model/point_history_classifier/MP_Data_Motion/&lt;etiqueta&gt;/</code>
+            <br>• Ventanas (16 frames del índice) en <code>model/point_history_classifier/point_history.csv</code>
+          </p>
+        </div>
+      </div>
+
+      <p class="subtle" style="margin-top:8px;">
+        La cámara de movimiento captura los <b>21 landmarks</b> a la tasa seleccionada (p. ej., 30 FPS) durante el tiempo indicado (p. ej., 5 s).
+        También genera ventanas del <b>landmark 8 (punta del índice)</b> para compatibilidad con tu clasificador TFLite de trayectorias.
+      </p>
+    </div>
+
+  </div>
+
+  <script>
+    // ======== UTILIDADES COMUNES ========
+    function setStatus(id, s){ document.getElementById(id).textContent = s; }
+    function setErr(id, e){ document.getElementById(id).textContent = e || ''; }
+
+    // ======== ESTÁTICAS ========
+    let cameraOn = false;
+
+    function startCam(){
+      if(!cameraOn){
+        document.getElementById('cameraFeed').src = '/video_feed?' + Date.now();
+        cameraOn = true;
+        setStatus('status','Estado: Cámara encendida (estáticas).');
+      }
+    }
+    function stopCam(){
+      document.getElementById('cameraFeed').src = '';
+      cameraOn = false;
+      setStatus('status','Estado: Cámara apagada (estáticas).');
+    }
+
+    async function reloadLabels(){
+      try{
+        const res = await fetch('/labels', {credentials:'same-origin'});
+        if(!res.ok){ setErr('error','No se pudieron cargar las etiquetas.'); return; }
+        const data = await res.json();
+        const sel = document.getElementById('labelSelect');
+        sel.innerHTML = '';
+        (data.labels || []).forEach((name, idx) => {
+          const opt = document.createElement('option');
+          opt.value = idx; opt.textContent = `${idx} — ${name}`;
+          sel.appendChild(opt);
+        });
+        setStatus('status', `Estado: Etiquetas cargadas (${data.count}).`);
+      }catch(e){
+        setErr('error','Error de red al cargar etiquetas.');
+      }
+    }
+
+    async function addLabel(){
+      setErr('error','');
+      const name = (document.getElementById('labelName').value || '').trim();
+      if(!name){ setErr('error','Escribe un nombre para la seña.'); return; }
+      if(name.includes(',')){ setErr('error','El nombre no puede contener coma (,).'); return; }
+      try{
+        const res = await fetch('/add_label', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          credentials: 'same-origin',
+          body: JSON.stringify({name})
+        });
+        if(!res.ok){
+          const txt = await res.text();
+          setErr('error','No se pudo agregar: ' + txt);
+          return;
+        }
+        const data = await res.json();
+        await reloadLabels();
+        const sel = document.getElementById('labelSelect');
+        sel.value = data.index;
+        setStatus('status', `Estado: Etiqueta “${name}” lista (id ${data.index}).`);
+        document.getElementById('labelName').value = '';
+      }catch(e){
+        setErr('error','Error de red al agregar etiqueta.');
+      }
+    }
+
+    async function captureTap(){
+      setErr('error','');
+      const sel = document.getElementById('labelSelect');
+      if(!sel.value){ setErr('error','Primero selecciona una etiqueta.'); return; }
+      const labelIdx = parseInt(sel.value, 10);
+      try{
+        const res = await fetch(`/capture_once/${labelIdx}`, {method:'POST', credentials:'same-origin'});
+        if(res.status === 204){
+          setStatus('status', `Estado: Captura programada (estáticas).`);
+        }else{
+          const txt = await res.text();
+          setErr('error','No se pudo capturar: ' + txt);
+        }
+      }catch(e){
+        setErr('error','Error de red al capturar muestra.');
+      }
+    }
+
+    // ======== MOVIMIENTO (21 LANDMARKS) ========
+    let motionCamOn = false;
+
+    function startMotionCam(){
+      if(!motionCamOn){
+        document.getElementById('motionFeed').src = '/video_entrenar_mov21?' + Date.now();
+        motionCamOn = true;
+        setStatus('statusM','Movimiento: Cámara encendida.');
+      }
+    }
+    function stopMotionCam(){
+      document.getElementById('motionFeed').src = '';
+      motionCamOn = false;
+      setStatus('statusM','Movimiento: Cámara apagada.');
+    }
+
+    async function reloadPhLabels(){
+      try{
+        const res = await fetch('/ph_labels', {credentials:'same-origin'});
+        if(!res.ok){ setErr('errorM','No se pudieron cargar las etiquetas (mov.).'); return; }
+        const data = await res.json();
+        const sel = document.getElementById('phSelect');
+        sel.innerHTML = '';
+        (data.labels || []).forEach((name, idx) => {
+          const opt = document.createElement('option');
+          opt.value = idx; opt.textContent = `${idx} — ${name}`;
+          sel.appendChild(opt);
+        });
+        setStatus('statusM', `Movimiento: Etiquetas cargadas (${data.count}).`);
+      }catch(e){
+        setErr('errorM','Error de red al cargar etiquetas (mov.).');
+      }
+    }
+
+    async function addPhLabel(){
+      setErr('errorM','');
+      const name = (document.getElementById('phName').value || '').trim();
+      if(!name){ setErr('errorM','Escribe un nombre para la seña (mov.).'); return; }
+      if(name.includes(',')){ setErr('errorM','El nombre no puede contener coma (,).'); return; }
+      try{
+        const res = await fetch('/add_ph_label', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          credentials: 'same-origin',
+          body: JSON.stringify({name})
+        });
+        if(!res.ok){
+          const txt = await res.text();
+          setErr('errorM','No se pudo agregar: ' + txt);
+          return;
+        }
+        const data = await res.json();
+        await reloadPhLabels();
+        const sel = document.getElementById('phSelect');
+        sel.value = data.index;
+        setStatus('statusM', `Movimiento: Etiqueta “${name}” lista (id ${data.index}).`);
+        document.getElementById('phName').value = '';
+      }catch(e){
+        setErr('errorM','Error de red al agregar etiqueta (mov.).');
+      }
+    }
+
+    async function startMotion(){
+      setErr('errorM','');
+      const sel = document.getElementById('phSelect');
+      if(!sel.value){ setErr('errorM','Selecciona una etiqueta (mov.).'); return; }
+      const label_idx = parseInt(sel.value, 10);
+      const seconds = parseInt(document.getElementById('secs').value, 10) || 5;
+      const fps     = parseInt(document.getElementById('fps').value, 10) || 30;
+      const total_seqs = parseInt(document.getElementById('nseq').value, 10) || 30;
+      try{
+        const res = await fetch('/start_motion21', {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          credentials:'same-origin',
+          body: JSON.stringify({label_idx, seconds, fps, total_seqs})
+        });
+        if(res.status === 204){
+          setStatus('statusM', `Movimiento: Entrenamiento iniciado — ${total_seqs} secuencias de ${seconds}s @ ${fps} FPS.`);
+          // Asegura que la cámara de movimiento esté visible
+          if(!motionCamOn) startMotionCam();
+        }else{
+          const txt = await res.text();
+          setErr('errorM','No se pudo iniciar entrenamiento: ' + txt);
+        }
+      }catch(e){
+        setErr('errorM','Error de red al iniciar entrenamiento.');
+      }
+    }
+
+    // Carga inicial
+    reloadLabels();
+    reloadPhLabels();
+    window.addEventListener('beforeunload', ()=>{ stopCam(); stopMotionCam(); });
+  </script>
+</body>
+</html>

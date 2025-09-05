@@ -1,0 +1,39 @@
+<tr id="row-{{ r.id }}">
+  <td>{{ r.id }}</td>
+  <td>{{ r.nombre }}</td>
+  <td>{{ r.apellido }}</td>
+
+  {% if not sin_bio %}
+    <td>{{ r.bpm if r.bpm is not none else '—' }}</td>
+    <td>{{ r.distancia if r.distancia is not none else '—' }}</td>
+    <td>{{ r.puntaje }}</td>
+    <td>{% if r.fecha %}{{ r.fecha }}{% else %}—{% endif %}</td>
+  {% else %}
+    <td>{{ r.puntaje }}</td>
+    <td>{% if r.fecha %}{{ r.fecha }}{% else %}—{% endif %}</td>
+  {% endif %}
+
+  <td class="text-nowrap">
+    <button
+      class="btn btn-sm btn-primary me-1"
+      data-bs-toggle="modal" data-bs-target="#modalEditar"
+      data-id="{{ r.id }}"
+      data-nombre="{{ r.nombre }}"
+      data-apellido="{{ r.apellido }}"
+      {% if not sin_bio %}
+        data-bpm="{{ r.bpm if r.bpm is not none else '' }}"
+        data-distancia="{{ r.distancia if r.distancia is not none else '' }}"
+      {% endif %}
+      data-puntaje="{{ r.puntaje }}"
+      data-edit-url="{{ url_for('ab_list_edit', rid=r.id) }}"
+    >
+      <i class="bi bi-pencil-square"></i>
+    </button>
+
+    <form action="{{ url_for('ab_list_delete', rid=r.id) }}" method="post" style="display:inline">
+      <button class="btn btn-sm btn-danger" data-delete>
+        <i class="bi bi-trash3"></i>
+      </button>
+    </form>
+  </td>
+</tr>

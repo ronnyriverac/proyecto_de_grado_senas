@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Iniciar sesión — Plataforma LSB</title>
+
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <!-- Bootstrap Icons (opcional para el icono del ojo) -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+  <style>
+    body {
+      min-height: 100vh;
+      background: radial-gradient(1200px 800px at 70% 10%, rgba(13, 110, 253, .25), transparent),
+                  radial-gradient(1000px 700px at 0% 100%, rgba(102, 16, 242, .25), transparent),
+                  #0b0e14;
+      color: #e7e7e7;
+      display: flex;
+      flex-direction: column;
+    }
+    .brand-badge {
+      letter-spacing: 0.5px;
+      font-weight: 700;
+    }
+    .auth-card {
+      background: rgba(20, 23, 31, 0.9);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 18px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.35);
+    }
+    .form-floating > label {
+      color: #adb5bd;
+    }
+    .breadcrumb-item + .breadcrumb-item::before {
+      color: #6c757d;
+    }
+    .btn-gradient {
+      background: linear-gradient(135deg, #0d6efd, #6610f2);
+      border: none;
+    }
+    .btn-gradient:hover {
+      filter: brightness(1.05);
+    }
+    footer {
+      color: #9aa0a6;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- NAV / Encabezado simple -->
+  <nav class="navbar navbar-dark">
+    <div class="container py-3 d-flex align-items-center justify-content-between">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('inicio') }}">
+        <span class="brand-badge">Plataforma LSB</span>
+      </a>
+      <div>
+        <a href="{{ url_for('inicio') }}" class="btn btn-outline-light btn-sm">
+          <i class="bi bi-house-door-fill me-1"></i> Inicio
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container my-4 flex-fill">
+    <!-- Migas de pan para reflejar el flujo Inicio -> Login -->
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('inicio') }}">Inicio</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Iniciar sesión</li>
+      </ol>
+    </nav>
+
+    <div class="row justify-content-center">
+      <div class="col-lg-5 col-md-7">
+        <div class="auth-card p-4 p-md-5">
+          <div class="text-center mb-4">
+            <h1 class="h4 mb-2">Bienvenido de nuevo</h1>
+            <p class="mb-0 text-secondary">Inicia sesión para continuar a la plataforma</p>
+          </div>
+
+          <!-- Mensajes de Flask -->
+          {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+              {% for category, msg in messages %}
+                <div class="alert alert-{{ category }} mb-3" role="alert">{{ msg }}</div>
+              {% endfor %}
+            {% endif %}
+          {% endwith %}
+
+          {% if error %}
+            <div class="alert alert-danger mb-3" role="alert">{{ error }}</div>
+          {% endif %}
+
+          <form method="post" action="{{ url_for('login') }}" class="needs-validation" novalidate>
+            <!-- Si usas CSRF (Flask-WTF), descomenta: -->
+            {# {{ form.csrf_token }} #}
+
+            <!-- Siguiente destino: por defecto, 'seleccion' -->
+            <input type="hidden" name="next" value="{{ request.args.get('next', url_for('seleccion')) }}">
+
+            <div class="form-floating mb-3">
+              <input type="email" class="form-control bg-dark text-white border-secondary" id="correo" name="correo" placeholder="nombre@dominio.com" required>
+              <label for="correo">Correo electrónico</label>
+              <div class="invalid-feedback">Ingresa un correo válido.</div>
+            </div>
+
+            <div class="mb-3">
+              <div class="form-floating">
+                <input type="password" class="form-control bg-dark text-white border-secondary" id="contrasena" name="contrasena" placeholder="••••••••" required minlength="6">
+                <label for="contrasena">Contraseña</label>
+                <div class="invalid-feedback">La contraseña es requerida (mínimo 6 caracteres).</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-light mt-2" id="togglePass">
+                <i class="bi bi-eye" id="eyeIcon"></i> Mostrar
+              </button>
+            </div>
+
+            <!-- NUEVO: Selector de ROL -->
+            <div class="form-floating mb-3">
+              <select class="form-select bg-dark text-white border-secondary" id="rol" name="rol" required>
+                <option value="estudiante"
+                  {{ 'selected' if (request.form.get('rol','estudiante')=='estudiante') else '' }}>
+                  Estudiante
+                </option>
+                <option value="docente"
+                  {{ 'selected' if (request.form.get('rol')=='docente') else '' }}>
+                  Docente
+                </option>
+                <option value="servicio"
+                  {{ 'selected' if (request.form.get('rol')=='servicio') else '' }}>
+                  Servicio
+                </option>
+              </select>
+              <label for="rol">Rol</label>
+              <div class="invalid-feedback">Selecciona un rol válido.</div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mb-4">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" value="" id="recordarme">
+                <label class="form-check-label" for="recordarme">Recordarme</label>
+              </div>
+              <a href="#" class="link-light-50 text-decoration-none">¿Olvidaste tu contraseña?</a>
+            </div>
+
+            <p class="text-secondary small mb-3">
+              El acceso y la redirección dependerán del rol elegido.
+              Estudiantes → módulos y exámenes; Docentes → registros y calificaciones; Servicio → entrenamiento.
+            </p>
+
+            <div class="d-grid">
+              <button type="submit" class="btn btn-gradient btn-lg">
+                <i class="bi bi-box-arrow-in-right me-1"></i> Entrar
+              </button>
+            </div>
+          </form>
+
+          <hr class="border-secondary my-4">
+
+          <div class="text-center">
+            <span class="text-secondary">¿No tienes cuenta?</span>
+            <a href="{{ url_for('registro') }}" class="ms-1 link-light text-decoration-none">Regístrate aquí</a>
+          </div>
+        </div>
+
+        <div class="text-center mt-3">
+          <a href="{{ url_for('inicio') }}" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> Volver al inicio
+          </a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="container text-center py-4">
+    <small>© {{ 2025 }} Plataforma LSB — Proyecto académico Univalle SC</small>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    // Validación Bootstrap
+    (function () {
+      'use strict';
+      const forms = document.querySelectorAll('.needs-validation');
+      Array.from(forms).forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+          if (!form.checkValidity()) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+          form.classList.add('was-validated');
+        }, false);
+      });
+    })();
+
+    // Mostrar / Ocultar contraseña
+    const toggle = document.getElementById('togglePass');
+    const pass = document.getElementById('contrasena');
+    const eye = document.getElementById('eyeIcon');
+    toggle.addEventListener('click', () => {
+      const isText = pass.type === 'text';
+      pass.type = isText ? 'password' : 'text';
+      eye.classList.toggle('bi-eye');
+      eye.classList.toggle('bi-eye-slash');
+      toggle.innerHTML = (isText ? '<i class="bi bi-eye"></i> Mostrar' : '<i class="bi bi-eye-slash"></i> Ocultar');
+    });
+  </script>
+</body>
+</html>

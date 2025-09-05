@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Práctica — Palabras en Movimiento</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{ --bg:#222; --fg:#fff; --accent:#28a745; --accent2:#0ea5e9; --warn:#fbbf24; --muted:#aaa; }
+    *{ box-sizing:border-box; }
+    body{
+      background:var(--bg); color:var(--fg); font-family:system-ui, Arial, sans-serif;
+      margin:0; padding:24px; display:flex; flex-direction:column; align-items:center;
+    }
+    h1{ margin:8px 0 16px; font-size:1.6rem; text-align:center; }
+    .row{ width:100%; max-width:920px; display:grid; grid-template-columns:1fr; gap:16px; }
+    .card{ background:#2a2a2a; border-radius:12px; padding:16px; }
+    .title{ margin:0 0 8px; font-size:1.2rem; }
+    .actions{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .btn{ background:var(--accent); border:none; color:#fff; padding:10px 16px; border-radius:8px; cursor:pointer; }
+    .btn:hover{ filter:brightness(1.05); }
+    .btn.secondary{ background:#444; }
+    .btn.info{ background:var(--accent2); }
+    .input, select{ padding:10px 12px; border-radius:8px; border:1px solid #444; background:#1e1e1e; color:#fff; }
+    img{ width:100%; max-width:720px; border:4px solid #fff; border-radius:12px; background:#000; }
+    .status{ color:var(--warn); margin-top:8px; }
+    .error{ color:#ff6a6a; margin-top:6px; }
+    .subtle{ color:#bbb; }
+    .alert{ background:#3a2a00; color:#ffe8a1; padding:12px 14px; border-radius:10px; border:1px solid #8a6d1a; }
+    .linkbtn{ display:inline-block; background:#0ea5e9; color:#fff; padding:8px 12px; border-radius:8px; text-decoration:none; margin-top:8px; }
+  </style>
+</head>
+<body>
+
+  <h1>Práctica — Palabras en Movimiento</h1>
+
+  <div class="row">
+
+    <div class="card">
+      <h2 class="title">Cámara</h2>
+      <div class="actions">
+        <button class="btn" onclick="startCam()">Encender cámara</button>
+        <button class="btn secondary" onclick="stopCam()">Apagar cámara</button>
+        <button class="btn info" onclick="reloadMotionLabels()">Ver etiquetas (mov.)</button>
+      </div>
+
+      <div id="noLabels" class="alert" style="display:none; margin-top:12px;">
+        No hay etiquetas dinámicas (o solo hay una neutra en el índice 0).
+        <br>Ve a <b>Entrenamiento Libre</b> → pestaña <b>Movimiento</b> para crearlas.
+        <br><a class="linkbtn" href="{{ url_for('entrenar') }}">Ir a Entrenar → Movimiento</a>
+      </div>
+
+      <div id="videoWrap" style="margin-top:12px;">
+        <img id="cameraFeed" src="" alt="Video no disponible (¿iniciaste sesión?)">
+      </div>
+
+      <div id="status" class="status">Estado: Esperando…</div>
+      <div id="error" class="error"></div>
+
+      <p class="subtle" style="margin-top:8px;">
+        Se recorrerán las etiquetas dinámicas en orden (si el índice 0 es “stop/neutral”, se omitirá automáticamente).
+        Realiza cada gesto <b>en movimiento</b> hasta que sea reconocido para avanzar al siguiente.
+      </p>
+    </div>
+
+  </div>
+
+  <script>
+    let cameraOn = false;
+    let hasLabels = false;
+
+    function setStatus(s){ document.getElementById('status').textContent = 'Estado: ' + s; }
+    function setErr(e){ document.getElementById('error').textContent = e || ''; }
+
+    function startCam(){
+      if(!hasLabels){
+        setErr('No hay etiquetas válidas todavía.');
+        return;
+      }
+      if(!cameraOn){
+        document.getElementById('cameraFeed').src = '/video_palabras_movimiento?' + Date.now();
+        cameraOn = true;
+        setStatus('Cámara encendida.');
+      }
+    }
+    function stopCam(){
+      document.getElementById('cameraFeed').src = '';
+      cameraOn = false;
+      setStatus('Cámara apagada.');
+    }
+
+    async function reloadMotionLabels(){
+      try{
+        const res = await fetch('/ph_labels', {credentials:'same-origin'});
+        if(!res.ok){ setErr('No se pudieron cargar las etiquetas dinámicas.'); return; }
+        const data = await res.json();
+        // Aplica la misma lógica del backend: omite índice 0 solo si es "neutro"
+        const stopWords = new Set(['stop','none','invalid','background','neutral','no movimiento','no_movimiento','idle']);
+        let labels = (data.labels || []).map(n => (n||'').trim());
+        if(labels.length === 0){
+          hasLabels = false;
+        }else{
+          if(labels[0] && stopWords.has(labels[0].toLowerCase())) {
+            labels = labels.slice(1);
+          }
+          hasLabels = labels.length > 0;
+        }
+        document.getElementById('noLabels').style.display = hasLabels ? 'none' : 'block';
+        setStatus(`Etiquetas válidas: ${hasLabels ? labels.length : 0}`);
+        if(!hasLabels) stopCam();
+      }catch(e){
+        setErr('Error de red al cargar etiquetas dinámicas.');
+      }
+    }
+
+    // Carga inicial
+    reloadMotionLabels();
+    window.addEventListener('beforeunload', stopCam);
+  </script>
+</body>
+</html>
