@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>SALUD — Visualización</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{ --bg:#111; --fg:#fff; --muted:#bdbdbd; --accent:#10b981; }
+    *{ box-sizing:border-box; }
+    body{ margin:0; padding:24px; background:var(--bg); color:var(--fg); font-family:system-ui,Segoe UI,Arial,sans-serif; display:flex; flex-direction:column; align-items:center; }
+    h1{ margin:0 0 12px; font-size:1.5rem; text-align:center; }
+    p.muted{ color:var(--muted); margin:4px 0 18px; text-align:center; }
+    .wrap{ width:100%; max-width:960px; }
+    .actions{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-bottom:12px; }
+    .btn{ border:none; padding:10px 14px; border-radius:10px; color:#fff; background:#333; cursor:pointer; }
+    .btn.primary{ background:var(--accent); }
+    .btn:hover{ filter:brightness(1.06); }
+    .video-frame{ display:flex; justify-content:center; }
+    img#feed{ width:100%; max-width:960px; background:#000; border:4px solid #fff; border-radius:14px; }
+    .status{ margin-top:10px; text-align:center; color:#f59e0b; }
+    .error{ margin-top:6px; text-align:center; color:#ef4444; }
+    .kbd{ font:inherit; background:#000; padding:2px 6px; border-radius:6px; border:1px solid #333; color:#ddd; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Grupo <b>SALUD</b> — Visualización en vivo</h1>
+    <p class="muted">Este visor solo muestra lo ya <b>entrenado</b>. El reconocimiento y overlays (palabras) los dibuja tu servidor en <code>/video_salud</code>.</p>
+
+    <div class="actions">
+      <button id="btnStart" class="btn primary" onclick="start()">Iniciar cámara</button>
+      <button class="btn" onclick="stop()">Detener cámara</button>
+      <button class="btn" onclick="fullscreen()">Pantalla completa</button>
+    </div>
+
+    <div class="video-frame">
+      <img id="feed" src="" alt="Stream apagado" />
+    </div>
+
+    <div id="status" class="status">Estado: Esperando acción…</div>
+    <div id="error" class="error"></div>
+
+    <p class="muted" style="margin-top:14px;">
+      Atajo: pulsa <span class="kbd">Espacio</span> para iniciar/detener.
+    </p>
+  </div>
+
+  <script>
+    let on = false;
+    const feedEl = document.getElementById('feed');
+    const statusEl = document.getElementById('status');
+    const errorEl = document.getElementById('error');
+    const btnStart = document.getElementById('btnStart');
+
+    function setStatus(t){ statusEl.textContent = t; }
+    function setError(t){ errorEl.textContent = t || ''; }
+
+    function start(){
+      if(on) return;
+      setError('');
+      feedEl.src = '/video_salud?' + Date.now(); // cache-busting
+      on = true;
+      btnStart.disabled = true;
+      setStatus('Estado: Cámara encendida (SALUD).');
+    }
+
+    function stop(){
+      feedEl.src = '';
+      on = false;
+      btnStart.disabled = false;
+      setStatus('Estado: Cámara apagada (SALUD).');
+    }
+
+    function fullscreen(){
+      const el = feedEl;
+      if(el.requestFullscreen){ el.requestFullscreen(); }
+      else if(el.webkitRequestFullscreen){ el.webkitRequestFullscreen(); }
+      else if(el.msRequestFullscreen){ el.msRequestFullscreen(); }
+    }
+
+    // Reintento simple si el stream falla
+    feedEl.addEventListener('error', ()=>{
+      setError('No se pudo cargar /video_salud. ¿El servidor está activo?');
+    });
+
+    // Barra espaciadora: iniciar/detener
+    window.addEventListener('keydown', (e)=>{
+      if(e.code === 'Space'){
+        e.preventDefault();
+        on ? stop() : start();
+      }
+    });
+
+    // Limpieza al salir
+    window.addEventListener('beforeunload', ()=>{ stop(); });
+  </script>
+</body>
+</html>

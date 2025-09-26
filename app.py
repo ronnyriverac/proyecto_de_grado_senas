@@ -19,6 +19,94 @@ import time
 import os
 import requests
 
+
+# === Estado Abecedario ===
+abecedario_level = 1        # 1=Fácil, 2=Medio, 3=Difícil
+lv3_ready_flag   = False    # “¿Listo?” del nivel 3
+abecedario_state = {}       # estado que leerá el HTML vía /estado_letra
+
+
+# === (NUEVO) Modelo opcional para letras1 (jo/ta) ===
+LETRAS1_LABELS_PATH = 'model/keypoint_classifier/letras1_label.csv'
+letras1_labels = []
+classifier_letras1 = None
+
+
+
+# === AUTO-CAPTURA ESTÁTICAS ===
+burst_state = {
+    'active': False,
+    'label': -1,
+    'target': 'main',      # 'main' o 'saludos'
+    'delay': 5.0,          # segundos antes de empezar
+    'count': 50,           # número de muestras a guardar
+    'interval': 0.10,      # segundos entre muestras (~10 Hz)
+    't0': None,            # timestamp de inicio (para countdown)
+    'last': 0.0,           # último guardado
+    'saved': 0             # cuántas llevamos
+}
+
+# === REGLAS DE REGIÓN CARTESIANA (normalizada al centro) ===
+# Sistema: origen = centro del frame; x>0 derecha; y>0 ARRIBA (flip vertical)
+REGION_RULES = {
+    'global': None,  # sin gating global
+    # Reglas por módulo/grupo:
+    'saludos': {
+        # Cambia 'half'/'quadrant'/'bbox_norm' según necesites
+        'ho': {'type': 'half', 'value': 'right'},   # solo mitad derecha (x >= 0)
+        'la': {'type': 'half', 'value': 'right'},   # idem (puedes poner otra)
+    }
+}
+
+def hand_center_px_from_landmarks(landmark_list):
+    xs = [p[0] for p in landmark_list]; ys = [p[1] for p in landmark_list]
+    return (int(sum(xs)/len(xs)), int(sum(ys)/len(ys)))
+
+def to_center_norm(x_px, y_px, img_w, img_h):
+    # x: -1 .. 1 (izq..der), y: -1 .. 1 (abajo..arriba)  → y positivo hacia ARRIBA
+    cx = (x_px - img_w/2) / (img_w/2)
+    cy = (img_h/2 - y_px) / (img_h/2)
+    return cx, cy
+
+def region_pass(cx, cy, spec):
+    """spec: {'type':'half'|'quadrant'|'bbox_norm', ...} en coords normalizadas al centro."""
+    if not spec: 
+        return True
+    t = (spec.get('type') or '').lower()
+    if t == 'half':
+        v = (spec.get('value') or '').lower()
+        return {
+            'right':  cx >= 0,
+            'left':   cx <= 0,
+            'top':    cy >= 0,
+            'bottom': cy <= 0,
+        }.get(v, True)
+    if t == 'quadrant':
+        q = int(spec.get('value', 0))
+        return (
+            (q == 1 and cx >= 0 and cy >= 0) or
+            (q == 2 and cx <= 0 and cy >= 0) or
+            (q == 3 and cx <= 0 and cy <= 0) or
+            (q == 4 and cx >= 0 and cy <= 0)
+        )
+    if t == 'bbox_norm':
+        xmin = spec.get('xmin', -1.0); xmax = spec.get('xmax', 1.0)
+        ymin = spec.get('ymin', -1.0); ymax = spec.get('ymax', 1.0)
+        return (xmin <= cx <= xmax) and (ymin <= cy <= ymax)
+    return True
+
+def draw_axes_and_probe(img, cx_norm, cy_norm, pass_ok, px, py):
+    """Ejes, punto de centro de mano y color según pase/no."""
+    h, w = img.shape[:2]
+    # ejes
+    cv.line(img, (w//2, 0), (w//2, h), (80,80,80), 1)
+    cv.line(img, (0, h//2), (w, h//2), (80,80,80), 1)
+    # punto del centro
+    col = (40, 220, 40) if pass_ok else (0, 0, 255)
+    cv.circle(img, (px, py), 6, col, -1)
+    cv.putText(img, f"x={cx_norm:+.2f}  y={cy_norm:+.2f}", (10, h-12),
+               cv.FONT_HERSHEY_SIMPLEX, 0.6, col, 2, cv.LINE_AA)
+
 def _post_json(url, payload, timeout=1.5):
     try:
         requests.post(url, json=payload, timeout=timeout)
@@ -59,9 +147,144 @@ LABELS_PATH = 'model/keypoint_classifier/keypoint_classifier_label.csv'
 PH_LABELS_PATH = 'model/point_history_classifier/point_history_classifier_label.csv'
 KEYPOINT_CSV_PATH = 'model/keypoint_classifier/keypoint.csv'
 POINT_HISTORY_CSV_PATH = 'model/point_history_classifier/point_history.csv'
+LETRAS_SIN_MOV_LABELS_PATH = 'model/keypoint_classifier/letras_sin_mov_label.csv'
+LETRAS1_LABELS_PATH        = 'model/keypoint_classifier/letras1_label.csv'
+
+LETRAS_SIN_MOV_CSV = 'model/keypoint_classifier/letras_sin_mov.csv'
+LETRAS1_CSV        = 'model/keypoint_classifier/letras1.csv'
 
 labels_lock = threading.Lock()  # ← AQUÍ creas el lock de módulo
 labels = []
+
+
+def append_keypoint_row_to_csv(label_idx, feat_list, target='main'):
+    """
+    Guarda una fila [label, 42 floats] en el CSV del grupo indicado.
+    target puede ser: 'main' (== default), 'saludos', 'salud', etc.
+    """
+    t = (target or 'main').strip().lower()
+    if t == 'main':  # compat
+        t = 'default'
+    path = GROUP_CSVS.get(t, KEYPOINT_CSV_PATH)
+    ensure_file(path)
+    with open(path, 'a', newline='') as f:
+        csv.writer(f).writerow([label_idx, *feat_list])
+
+# === LABELS POR GRUPO (1 etiqueta por línea) ===
+SALUDOS_LABELS_PATH = 'model/keypoint_classifier/saludos_label.csv'
+SALUD_LABELS_PATH   = 'model/keypoint_classifier/salud_label.csv' 
+# Mapa de grupos -> archivo de labels
+GROUP_LABELS = {
+    'default': LABELS_PATH,           # ya existente
+    'saludos': SALUDOS_LABELS_PATH, 
+    'salud':   SALUD_LABELS_PATH,   
+    'letras_sin_mov': LETRAS_SIN_MOV_LABELS_PATH,
+    'letras1':        LETRAS1_LABELS_PATH, # nuevo archivo de labels
+}
+
+# (si no lo tienes aún) DATASETS DE KEYPOINTS por grupo
+KEYPOINT_CSV_SALUDOS = 'model/keypoint_classifier/saludos.csv'
+KEYPOINT_CSV_SALUD   = 'model/keypoint_classifier/salud.csv'    
+GROUP_CSVS = {
+    'default': KEYPOINT_CSV_PATH,
+    'saludos': KEYPOINT_CSV_SALUDOS,
+    'salud':   KEYPOINT_CSV_SALUD,  
+    'letras_sin_mov': LETRAS_SIN_MOV_CSV,
+    'letras1':        LETRAS1_CSV,  # <-- nuevo
+}
+
+# Grupo activo SOLO para la próxima captura (se resetea a 'default' tras guardar)
+capture_group = 'default'
+
+# Aviso una sola vez si hay desajuste modelo/labels
+warned_label_mismatch = False
+
+def build_basic_targets_from_letras_or_all():
+    """
+    Devuelve (names, idxs, missing):
+      - names/idxs: la lista de objetivos para 'palabras básicas'
+        (primero intenta con letras_abecedario; si no hay, usa todas las labels).
+      - missing: letras que estaban en letras_abecedario pero no existen en labels.
+    """
+    load_labels()  # refresca por si agregaste nuevas
+    lower_to_idx = { (lab or '').strip().lower(): i for i, lab in enumerate(labels) }
+
+    names, idxs, missing = [], [], []
+    ref = []
+    try:
+        # usa exactamente el listado del módulo abecedario (en orden)
+        ref = [s.strip() for s in (letras_abecedario or []) if str(s).strip()]
+    except NameError:
+        ref = []
+
+    if ref:
+        for name in ref:
+            key = name.lower()
+            if key in lower_to_idx:
+                i = lower_to_idx[key]
+                names.append(labels[i])
+                idxs.append(i)
+            else:
+                missing.append(name)
+
+    # Fallback: si no hubo coincidencias, usar TODAS las labels
+    if not names:
+        names = [lab for lab in labels if lab]
+        idxs = list(range(len(labels)))
+
+    return names, idxs, missing
+
+
+def ensure_file(path: str):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if not os.path.exists(path):
+        # crea archivo vacío (sin encabezado)
+        with open(path, 'a', encoding='utf-8-sig') as _:
+            pass
+
+def load_labels_for(group: str):
+    """Lee labels del grupo (1 por línea). Para 'default' usa el CSV por defecto."""
+    group = (group or 'default').strip().lower()
+    path = GROUP_LABELS.get(group, LABELS_PATH)
+    ensure_file(path)
+    with open(path, encoding='utf-8-sig') as f:
+        return [line.strip() for line in f if line.strip()]
+
+def append_label_for(group: str, name: str):
+    """Agrega una etiqueta al archivo de labels del grupo (si no existe, la crea)."""
+    group = (group or 'default').strip().lower()
+    path = GROUP_LABELS.get(group, LABELS_PATH)
+    ensure_file(path)
+    # Evitar duplicados (case-insensitive)
+    current = load_labels_for(group)
+    if any((name or '').strip().lower() == (x or '').strip().lower() for x in current):
+        return current.index(name), current  # ya existe
+    with open(path, 'a', encoding='utf-8-sig', newline='') as f:
+        csv.writer(f).writerow([name])
+    new_list = load_labels_for(group)
+    return len(new_list)-1, new_list
+
+
+def safe_predict_label(processed):
+    """
+    Devuelve (class_id, etiqueta | None).
+    Nunca lanza IndexError aunque el id esté fuera de rango.
+    """
+    global warned_label_mismatch
+    try:
+        cid = int(classifier(processed))
+    except Exception:
+        return -1, None
+
+    if 0 <= cid < len(labels):
+        return cid, labels[cid]
+
+    # id inválido → registra un aviso solo la primera vez
+    if not warned_label_mismatch:
+        print(f"⚠️ Predicción fuera de rango: id={cid}, len(labels)={len(labels)}. "
+              f"Revisa que keypoint_classifier_label.csv tenga una fila por clase del modelo.")
+        warned_label_mismatch = True
+    return cid, None
 
 # === PARÁMETROS DE CAPTURA DE MOVIMIENTO ===
 MOTION_SEQ_SECONDS_DEFAULT = 5       # cada secuencia dura 5 s
@@ -894,14 +1117,149 @@ def _fetch_registro_abecedario(rid: int):
         return None
     return row if isinstance(row, dict) else dict(zip(cols, row))
 
+# Estado (devuelve el dict que tu gen_frames_abecedario va actualizando)
+abecedario_state = {"level":1,"idx":0,"total":0,"current":"","level_done":False,
+                    "show_refs":True,"waiting_ready":False,"left":None,"score":None}
+
+
+# Cambiar nivel (1->2->3 en bucle)
+abecedario_level = 1
+@app.route('/abecedario/next_level', methods=['POST'])
+@login_required
+@role_required('estudiante')
+def abecedario_next_level():
+    global abecedario_level
+    abecedario_level = 1 if abecedario_level >= 3 else (abecedario_level + 1)
+    return ('',204)
+
+# Botón ¿Listo? para LVL3
+lv3_ready_flag = False
+@app.route('/abecedario/ready', methods=['POST'])
+@login_required
+@role_required('estudiante')
+def abecedario_ready():
+    global lv3_ready_flag
+    lv3_ready_flag = True
+    return ('',204)
+
+
+
+@app.route("/salud")
+def pagina_salud():
+    # Renderiza el HTML de solo visualización (el que te pasé antes)
+    return render_template("salud.html")
+
+# --- STREAM: SALUD ---
+@app.route('/video_salud')
+def video_salud():
+    # Sirve el MJPEG generado por tu gen_frames_salud()
+    return Response(gen_frames_salud(),
+                    mimetype='multipart/x-mixed-replace; boundary=frame')
+
+@app.route('/capture_burst', methods=['POST'])
+@login_required
+@role_required('servicio')
+def capture_burst():
+    """
+    Inicia una auto-captura: espera delay_seconds y luego guarda 'count' muestras a interval_ms.
+    JSON: { "label":int, "delay_seconds":5, "count":50, "interval_ms":100, "target":"main|saludos" }
+    """
+    data = request.get_json(silent=True) or {}
+    try:
+        label = int(data.get('label'))
+    except Exception:
+        return ("Etiqueta inválida.", 400)
+
+    delay = float(data.get('delay_seconds', 5))
+    count = int(data.get('count', 50))
+    interval_ms = float(data.get('interval_ms', 100))
+    target = (data.get('target') or 'main').lower()
+    if target == 'main':
+        target = 'default'
+    # valida contra los grupos que realmente existen
+    if target not in GROUP_CSVS:
+        target = 'default'
+
+
+    # Validación básica contra labels "main"
+    load_labels()
+    if target == 'main' and not (0 <= label < len(labels)):
+        return ("Etiqueta fuera de rango.", 400)
+
+    global burst_state
+    burst_state.update({
+        'active': True,
+        'label': label,
+        'target': target,
+        'delay': max(0.0, delay),
+        'count': max(1, count),
+        'interval': max(0.033, interval_ms / 1000.0),
+        't0': None,
+        'last': 0.0,
+        'saved': 0
+    })
+    return ('', 204)
+
+
+@app.route('/saludos')
+@login_required
+@role_required('estudiante')
+def pagina_saludos():
+    return render_template('saludos.html')
+
+@app.route('/capture_once_group/<group>/<int:label>', methods=['POST'])
+@login_required
+@role_required('servicio')
+def capture_once_group(group, label):
+    global number, mode, capture_group
+    if group not in GROUP_CSVS:
+        return (f"Grupo desconocido: {group}", 400)
+    # Validación contra labels del grupo:
+    labs = load_labels_for(group)
+    if not (0 <= label < len(labs)):
+        return ("Etiqueta fuera de rango para este grupo.", 400)
+    capture_group = group
+    number = label
+    mode = 1
+    return ('', 204)
+
 
 @app.route('/labels')
 @login_required
 @role_required('servicio')
 def get_labels():
-    load_labels()
-    return {'labels': labels, 'count': len(labels)}
+    group = (request.args.get('group') or 'default').strip().lower()
+    if group == 'default':
+        load_labels()  # refresca global
+        out = labels
+    else:
+        out = load_labels_for(group)
+    return {'group': group, 'labels': out, 'count': len(out)}
 
+@app.route('/add_label_group/<group>', methods=['POST'])
+@login_required
+@role_required('servicio')
+def add_label_group(group):
+    try:
+        data = request.get_json(silent=True) or {}
+        name = (data.get('name') or '').strip()
+        if not name:
+            return ("Nombre de seña vacío.", 400)
+        if ',' in name:
+            return ("El nombre no puede contener coma (,).", 400)
+
+        idx, lst = append_label_for(group, name)
+        return jsonify({'ok': True, 'group': group, 'index': idx, 'labels': lst})
+    except Exception as e:
+        return (f"Error al agregar etiqueta al grupo '{group}': {e}", 500)
+
+
+@app.route('/video_saludos')
+@login_required
+@role_required('estudiante')   # o 'servicio' si prefieres
+def video_saludos():
+    return Response(gen_frames_saludos(),
+                    mimetype='multipart/x-mixed-replace; boundary=frame')
 
 @app.route('/video_feed')
 @login_required
@@ -1411,47 +1769,28 @@ def _fetch_registro_abecedario(rid: int):
 @role_required('estudiante')
 def guardar_resultados_abecedario():
     try:
-        # Datos del usuario desde la sesión
         u = session.get('usuario') or {}
         nombre = (u.get('nombre') or '').strip()
         apellido = (u.get('apellido') or '').strip()
         if not nombre or not apellido:
             return "Faltan datos de usuario en sesión (nombre/apellido).", 400
 
-        # Puntaje final (si lo mandas por form, úsalo; si no, 100)
-        puntaje = 100
-        if request.form:
-            try:
-                puntaje = int(request.form.get('puntaje', puntaje))
-            except Exception:
-                pass
+        # 1) intenta tomar del formulario (hidden)
+        puntaje = request.form.get('puntaje', '').strip()
+
+        # 2) si no vino en el form, usa el último de sesión (LVL 3)
+        if not puntaje:
+            puntaje = session.get('abecedario_last_score', 100)
+
+        # normaliza a int
+        puntaje = int(round(float(puntaje)))
 
         conn = get_connection()
         with conn.cursor() as cursor:
-            if ABECEDARIO_SIN_BIO:
-                # ✅ Modo sin bio: sólo lo necesario
-                cursor.execute("""
-                    INSERT INTO registros_abecedario1 (nombre, apellido, puntaje)
-                    VALUES (%s, %s, %s)
-                """, (nombre, apellido, puntaje))
-            else:
-                # ✅ Modo con bio: usa globals si existen, o NULL si vienen como '---'
-                bpm = None
-                dist = None
-                try:
-                    bpm = None if (bpm_value in (None, '---')) else str(bpm_value)
-                except Exception:
-                    bpm = None
-                try:
-                    dist = None if (distancia_value in (None, '---')) else str(distancia_value)
-                except Exception:
-                    dist = None
-
-                cursor.execute("""
-                    INSERT INTO registros_abecedario1 (nombre, apellido, bpm, distancia, puntaje)
-                    VALUES (%s, %s, %s, %s, %s)
-                """, (nombre, apellido, bpm, dist, puntaje))
-
+            cursor.execute("""
+                INSERT INTO registros_abecedario1 (nombre, apellido, puntaje)
+                VALUES (%s, %s, %s)
+            """, (nombre, apellido, puntaje))
             conn.commit()
 
         return redirect(url_for('ver_registros_abecedario'))
@@ -1459,6 +1798,7 @@ def guardar_resultados_abecedario():
     except Exception as e:
         print(f"❌ Error al guardar resultados del abecedario: {e}")
         return "Error al guardar los resultados.", 500
+
 
 
 @app.route('/logout')
@@ -1515,15 +1855,13 @@ def start_training():
 # Elimina/ignora la lista fija:
 # palabras_basicas = ['hola', 'gracias', ...]
 
-# En su lugar, dentro de la ruta (o en el generador) obtén las palabras desde labels:
 @app.route('/palabras_basicas')
 @login_required
+@role_required('estudiante')
 def modulo_palabras_basicas():
-    names, _ = get_word_labels()
-    if not names:
-        return "No hay palabras (labels) con índice >= 9. Agrega algunas en entrenar.", 400
+    names, _, _ = build_basic_targets_from_letras_or_all()
     session['palabra_idx'] = 0
-    return render_template('palabras_basicas.html', palabra_actual=names[0])
+    return render_template('palabras_basicas.html', palabra_actual=names[0] if names else '')
 
 
 @app.route('/video_palabras_basicas')
@@ -1544,69 +1882,183 @@ def reiniciar_palabras_basicas_redirect():
 
 
 def logging_csv(number, mode, landmark_list, point_history_list):
+    """
+    Guarda UNA muestra en el CSV del grupo activo (capture_group) y
+    valida contra el archivo de labels del mismo grupo.
+    Luego resetea el grupo a 'default'.
+    """
+    global capture_group
+
     if mode == 0:
         return
-    if mode == 1 and 0 <= number <= 25:  # ← ACEPTA A–Z
-        csv_path = 'model/keypoint_classifier/keypoint.csv'
+
+    if mode == 1:
+        # Labels y CSV según el grupo actual
+        labs = load_labels_for(capture_group)
+        csv_path = GROUP_CSVS.get(capture_group, KEYPOINT_CSV_PATH)
+
+        if not (0 <= number < len(labs)):
+            print(f"⚠️ Etiqueta {number} fuera de rango para grupo '{capture_group}' (len={len(labs)}). No se guarda.")
+            capture_group = 'default'
+            return
+
+        ensure_file(csv_path)
         try:
-            with open(csv_path, 'a', newline="") as f:
+            with open(csv_path, 'a', newline='') as f:
                 writer = csv.writer(f)
                 writer.writerow([number, *landmark_list])
-            print(f"✅ Se guardó la muestra con etiqueta {number}")
+            print(f"✅ Muestra guardada (clase {number}='{labs[number]}') en {os.path.basename(csv_path)}")
         except Exception as e:
-            print(f"❌ Error al guardar CSV: {e}")
+            print(f"❌ Error al guardar en {csv_path}: {e}")
+        finally:
+            capture_group = 'default'  # ← IMPORTANTÍSIMO
+
 
 
 def gen_frames():
-    global number, mode  # Asegura que use las variables externas
+    """Stream para ENTRENAR SEÑAS ESTÁTICAS (a CSV) con soporte de auto-captura y DOS MANOS."""
+    global number, mode, hands, burst_state, labels, capture_group  # ← incluye capture_group
+
     cap = cv.VideoCapture(0)
-    while True:
-        success, frame = cap.read()
-        if not success:
-            break
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
 
-        frame = cv.flip(frame, 1)  # Voltear horizontal (más natural)
-        debug_image = copy.deepcopy(frame)
-        image = cv.cvtColor(frame, cv.COLOR_BGR2RGB)
-        image.flags.writeable = False
-        results = hands.process(image)
-        image.flags.writeable = True
+            frame = cv.flip(frame, 1)
+            debug_image = copy.deepcopy(frame)
+            h, w = debug_image.shape[:2]
 
-        letras_detectadas = []  # Lista para múltiples letras (en caso de dos manos)
+            # --- Mediapipe ---
+            image = cv.cvtColor(frame, cv.COLOR_BGR2RGB)
+            image.flags.writeable = False
+            results = hands.process(image)
+            image.flags.writeable = True
 
-        if results.multi_hand_landmarks:
-            for hand_landmarks in results.multi_hand_landmarks:
-                brect = calc_bounding_rect(debug_image, hand_landmarks)
-                landmark_list = calc_landmark_list(debug_image, hand_landmarks)
-                processed = pre_process_landmark(landmark_list)
-                class_id = classifier(processed)
-                letra = labels[class_id]
-                letras_detectadas.append(letra)
+            # Para la ráfaga seguimos tomando features de la mano con mayor área (más estable)
+            burst_feats = None
+            letras_detectadas = []
 
-                # Dibuja puntos y letra sobre la mano detectada
-                debug_image = draw_landmarks(debug_image, landmark_list)
-                cv.putText(debug_image, letra.upper(), (brect[0], brect[1] - 10),
-                           cv.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 2)
+            if results.multi_hand_landmarks:
+                # Mano "mayor" para la ráfaga
+                hl_best = largest_hand(results.multi_hand_landmarks, w, h)
+                lm_best = calc_landmark_list(debug_image, hl_best)
+                burst_feats = pre_process_landmark(lm_best)
 
-# ...
-                # ✅ Guardado si está en modo correcto y etiqueta válida
-                if mode == 1 and 0 <= number < len(labels):
-                    logging_csv(number, 1, processed, [])
-                    number = -1
-                    mode = 0
-# ...
+                # Recorrer ambas manos (si hay) con handedness cuando esté disponible
+                try:
+                    pairs = list(zip(results.multi_hand_landmarks, results.multi_handedness))
+                except Exception:
+                    pairs = [(hl, None) for hl in results.multi_hand_landmarks]
 
+                for hand_landmarks, handedness in pairs:
+                    brect = calc_bounding_rect(debug_image, hand_landmarks)
+                    landmark_list = calc_landmark_list(debug_image, hand_landmarks)
+                    processed = pre_process_landmark(landmark_list)
 
-            # Muestra todas las letras detectadas
-            combinadas = " + ".join([l.upper() for l in letras_detectadas])
-            cv.putText(debug_image, f"Letras detectadas: {combinadas}", (10, 50),
-                       cv.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 0), 2)
+                    # Dibuja landmarks
+                    debug_image = draw_landmarks(debug_image, landmark_list)
 
-        _, buffer = cv.imencode('.jpg', debug_image)
-        frame = buffer.tobytes()
-        yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+                    # Lado (Left/Right) si está disponible
+                    side = ''
+                    try:
+                        side = handedness.classification[0].label  # 'Left' / 'Right'
+                    except Exception:
+                        side = ''
 
-    cap.release()
+                    # Predicción segura (evita IndexError)
+                    class_id, letra = safe_predict_label(processed)
+
+                    tag = (letra.upper() if letra else f"ID {class_id}")
+                    if side:
+                        tag = f"{side}: {tag}"
+
+                    letras_detectadas.append(tag)
+                    cv.putText(debug_image, tag, (brect[0], brect[1] - 10),
+                               cv.FONT_HERSHEY_SIMPLEX, 1.0,
+                               (0, 255, 0) if letra else (0, 200, 255), 2)
+
+                    # === Captura "tap" (una sola muestra) **INDEPENDIENTE del len(labels) global** ===
+                    # Se valida internamente contra el archivo de labels del grupo activo en logging_csv()
+                    if mode == 1 and number is not None and number >= 0:
+                        logging_csv(number, 1, processed, [])
+                        number = -1
+                        mode = 0
+
+            # Encabezado combo (muestra ambas manos si existen)
+            if letras_detectadas:
+                combo = " | ".join([t for t in letras_detectadas])
+                cv.putText(debug_image, f"Detectadas: {combo}", (10, 50),
+                           cv.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 0), 2)
+
+            # ========== AUTO-CAPTURA: overlay y guardado ==========
+            def draw_bar(img, x, y, w, h, frac, color=(0, 200, 255)):
+                frac = max(0.0, min(1.0, float(frac)))
+                cv.rectangle(img, (x, y), (x + w, y + h), (100, 100, 100), 1)
+                cv.rectangle(img, (x + 1, y + 1),
+                             (x + 1 + int((w - 2) * frac), y + h - 1), color, -1)
+
+            if burst_state['active']:
+                now = time.time()
+                if burst_state['t0'] is None:
+                    burst_state['t0'] = now
+
+                dt = now - burst_state['t0']
+                if dt < burst_state['delay']:
+                    # Cuenta regresiva
+                    left = burst_state['delay'] - dt
+                    cv.putText(debug_image, f"Auto-captura en {left:0.1f}s",
+                               (10, 90), cv.FONT_HERSHEY_SIMPLEX, 0.9, (0, 215, 255), 2)
+                    draw_bar(debug_image, 10, 100, 320, 18, dt / burst_state['delay'], (0, 215, 255))
+                else:
+                    # Capturando
+                    done = burst_state['saved']; total = burst_state['count']
+                    cv.putText(debug_image, f"Auto-capturando: {done}/{total}",
+                               (10, 90), cv.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+                    draw_bar(debug_image, 10, 100, 320, 18,
+                             0 if total <= 0 else done / total, (0, 255, 0))
+
+                    # Guardar a intervalo si hay mano/feats (usa la mano de mayor área)
+                    if (burst_feats is not None and
+                        (now - burst_state['last']) >= burst_state['interval'] and
+                        done < total):
+                        append_keypoint_row_to_csv(
+                            burst_state['label'], burst_feats, target=burst_state['target']
+                        )
+                        burst_state['saved'] += 1
+                        burst_state['last'] = now
+
+                    # Terminar
+                    if burst_state['saved'] >= burst_state['count']:
+                        burst_state.update({'active': False})
+                        cv.putText(debug_image, "Listo ✓", (10, 130),
+                                   cv.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+
+            # === Overlay informativo del grupo y etiqueta programada (útil para letras_sin_mov/letras1) ===
+            try:
+                labs_now = load_labels_for(capture_group)
+                if mode == 1 and number is not None and number >= 0 and number < len(labs_now):
+                    txt = f"Guardando → Grupo: {capture_group} | Clase {number}: {labs_now[number]}"
+                    cv.putText(debug_image, txt, (10, h - 20), cv.FONT_HERSHEY_SIMPLEX, 0.6, (0,255,255), 2, cv.LINE_AA)
+                else:
+                    cv.putText(debug_image, f"Grupo activo: {capture_group}", (10, h - 20),
+                               cv.FONT_HERSHEY_SIMPLEX, 0.6, (180,180,180), 1, cv.LINE_AA)
+            except Exception:
+                pass
+
+            # Emitir frame
+            _, buffer = cv.imencode('.jpg', debug_image)
+            chunk = buffer.tobytes()
+            try:
+                yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + chunk + b'\r\n')
+            except (BrokenPipeError, ConnectionResetError, GeneratorExit):
+                break
+    finally:
+        try:
+            cap.release()
+        except:
+            pass
 
 
 
@@ -1659,8 +2111,26 @@ def ver_resultados():
 @app.route('/estado_letra')
 @login_required
 def estado_letra():
-    global letra_idx
-    return {'idx': letra_idx}
+    global abecedario_state, abecedario_level
+    # valores por defecto si aún no hay estado publicado
+    default = {
+        "level": int(abecedario_level) if isinstance(abecedario_level, (int, str)) else 1,
+        "idx": 0,
+        "total": 0,
+        "current": "",
+        "level_done": False,
+        "show_refs": True,       # el HTML decide si muestra panel de referencia
+        "waiting_ready": False,  # true en L3 hasta pulsar “¿Listo?”
+        "left": None,            # tiempo restante (solo L3)
+        "score": None,           # puntaje (solo L3)
+    }
+    try:
+        st = dict(default)
+        st.update(abecedario_state or {})
+    except Exception:
+        st = default
+    return jsonify(st)
+
 
 @app.route('/valores_bio')
 def valores_bio():
@@ -1730,7 +2200,7 @@ def reiniciar_abecedario_redirect():
 
 
 #MODULO ABECEDARIO
-letras_abecedario = ['a','b','c','d','e','f','g','h','i']
+letras_abecedario = ['a','b','c','d','e','f','g','h','i','k','l','m','n','ñ','o','p','q','r','s','t','u','v','w','x','y']
 
 @app.route('/abecedario')
 @login_required
@@ -1758,113 +2228,434 @@ def video_examen():
 def video_abecedario():
     return Response(gen_frames_abecedario(), mimetype='multipart/x-mixed-replace; boundary=frame')
 
+
 def gen_frames_abecedario():
-    global classifier, hands, letra_idx, reiniciar_flag
+    """
+    Abecedario SOLO con keypoint.csv (sin letras1, sin 'jo/ta') y SIN referencias en el frame.
 
+    Niveles:
+      LVL 1 (Fácil):   orden a..i, hold ≥3s, al terminar: level_done=True
+      LVL 2 (Medio):   shuffle, hold ≥3s, al terminar: level_done=True
+      LVL 3 (Examen):  shuffle, sin refs, botón ¿Listo?, 5s por letra con hold≥3s.
+                       Autoguardado al terminar (puntaje sobre 100) directo a registros_abecedario1.
+    """
+    import time, random
+    import numpy as np
+    from collections import deque, Counter
+    from flask import session
+
+    # === Globals esperados en tu app ===
+    global classifier, hands, labels
+    global abecedario_level, lv3_ready_flag
+    global abecedario_state
+
+    # ====== CONFIG ======
+    HOLD_SEC = 1.0              # segundos sosteniendo “correcto”
+    WIN_VOTES = 7               # ventana de votos
+    VOTOS_MIN = 4               # votos mínimos para fijar class winner
+    LV3_PER_LETTER_SEC = 5.0    # examen: tiempo por letra
+
+    # ====== Helper: AUTOGUARDADO (LVL 3) ======
+    def _auto_guardar_lv3(score_value: float):
+        """
+        Guardar directo en registros_abecedario1:
+        (nombre, apellido, puntaje) usando el usuario de la sesión.
+        """
+        try:
+            u = session.get('usuario') or {}
+            nombre = (u.get('nombre') or '').strip()
+            apellido = (u.get('apellido') or '').strip()
+            if not (nombre and apellido):
+                return False, "Faltan nombre/apellido en sesión"
+
+            puntaje_int = int(round(score_value))
+
+            conn = get_connection()
+            with conn.cursor() as c:
+                c.execute(
+                    "INSERT INTO registros_abecedario1 (nombre, apellido, puntaje) VALUES (%s, %s, %s)",
+                    (nombre, apellido, puntaje_int)
+                )
+                conn.commit()
+            return True, None
+        except Exception as e:
+            return False, str(e)
+
+    # ====== leer nivel / ready ======
+    try:
+        _level = int(abecedario_level)
+    except Exception:
+        _level = 1
+
+    # ====== 1) Cargar labels del CSV principal ======
+    load_labels()  # refresca 'labels' desde keypoint.csv
+    main_labels = [(s or '').strip() for s in labels if (s or '').strip()]
+
+    # letras objetivo a..i SOLO si existen en keypoint.csv
+    objetivo_lista = []
+    low = [x.lower() for x in main_labels]
+    for ch in list("abcdefghi"):
+        if ch in low:
+            objetivo_lista.append(ch)
+
+    # Si no hay nada, mostrar cartel y salir
+    if not objetivo_lista:
+        black = np.zeros((480, 640, 3), dtype=np.uint8)
+        cv.putText(black, "No hay letras a..i entrenadas en keypoint.csv.",
+                   (20, 230), cv.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
+        cv.putText(black, "Agrega etiquetas y entrena.", (20, 265),
+                   cv.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
+
+        # Estado para UI
+        try:
+            abecedario_state = {
+                "level": _level, "idx": 0, "total": 0, "current": "",
+                "level_done": True, "show_refs": False,
+                "waiting_ready": False, "left": None, "score": None,
+            }
+        except Exception:
+            pass
+
+        _, buf = cv.imencode('.jpg', black)
+        try:
+            for _ in range(180):
+                yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
+        finally:
+            return
+
+    # map texto->idx
+    name_to_idx = {s.lower(): i for i, s in enumerate(main_labels)}
+
+    # ====== helpers de UI ======
+    def draw_header(img, w):
+        lvl_text = {1: "LVL Fácil", 2: "LVL Medio", 3: "LVL DIFICIL (examen)"}[_level]
+        cv.putText(img, f"Abecedario — {lvl_text}", (10, 30),
+                   cv.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 0), 2)
+        cv.line(img, (10, 36), (w-10, 36), (100,100,100), 1)
+
+    def draw_progress(img, i_curr, total):
+        cv.putText(img, f"Progreso: {i_curr}/{total}", (10, 60),
+                   cv.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 200), 2)
+
+    def draw_target(img, ch):
+        cv.putText(img, f"Letra objetivo: {ch.upper()}", (10, 95),
+                   cv.FONT_HERSHEY_SIMPLEX, 1.1, (0, 255, 255), 2)
+
+    # ====== CONFIG del nivel (y reset de estado) ======
+    def configure_level():
+        nonlocal _level, seq_names, show_refs, timed_mode, seq_idxs
+        nonlocal i_curr, vote_buf, holding, hold_t0, done
+        nonlocal score, per_letter_penalty, per_letter_t0
+        nonlocal waiting_start_lv3, finished_and_saved
+
+        if _level == 1:
+            seq_names = list(objetivo_lista)
+            show_refs = True
+            timed_mode = False
+        elif _level == 2:
+            seq_names = list(objetivo_lista)
+            random.shuffle(seq_names)
+            show_refs = True
+            timed_mode = False
+        else:  # 3
+            seq_names = list(objetivo_lista)
+            random.shuffle(seq_names)
+            show_refs = False
+            timed_mode = True
+
+        seq_idxs = [name_to_idx[ch] for ch in seq_names]
+
+        # Reset de estado del juego
+        i_curr = 0
+        vote_buf = deque(maxlen=WIN_VOTES)
+        holding = False
+        hold_t0 = 0.0
+        done = False
+
+        score = 100.0
+        per_letter_penalty = (100.0 / len(seq_names)) if len(seq_names) > 0 else 0.0
+
+        per_letter_t0 = 0.0
+        try:
+            waiting_start_lv3 = timed_mode and (not bool(lv3_ready_flag))
+        except Exception:
+            waiting_start_lv3 = timed_mode
+
+        finished_and_saved = False
+
+        # Publicar estado inicial
+        try:
+            abecedario_state = {
+                "level": _level,
+                "idx": 0,
+                "total": len(seq_names),
+                "current": (seq_names[0] if seq_names else ""),
+                "level_done": False,
+                "show_refs": show_refs,
+                "waiting_ready": waiting_start_lv3,
+                "left": (LV3_PER_LETTER_SEC if waiting_start_lv3 else (LV3_PER_LETTER_SEC if timed_mode else None)),
+                "score": (float(score) if timed_mode else None),
+            }
+        except Exception:
+            pass
+
+    # ====== construir primera configuración ======
+    seq_names = []
+    show_refs = True
+    timed_mode = False
+    seq_idxs = []
+    i_curr = 0
+    vote_buf = deque(maxlen=WIN_VOTES)
+    holding = False
+    hold_t0 = 0.0
+    done = False
+    score = 100.0
+    per_letter_penalty = 0.0
+    per_letter_t0 = 0.0
+    waiting_start_lv3 = False
+    finished_and_saved = False
+
+    configure_level()
+
+    # ====== Cámara ======
     cap = cv.VideoCapture(0)
-    secuencia_letras = letras_abecedario
-    letra_idx_local = letra_idx
-    esperando_siguiente = False
-    tiempo_espera = 1
-    ultimo_acierto = 0
-    mostrar_felicitacion = False
-    esperando_inicio = True
-    fin_enviado_off = False
 
-    while True:
-        ret, frame = cap.read()
-        if not ret:
-            break
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
 
-        frame = cv.flip(frame, 1)
-        debug_image = copy.deepcopy(frame)
+            frame = cv.flip(frame, 1)
+            debug = frame.copy()
+            h, w = debug.shape[:2]
 
-        # 🟢 Ya no hay validación por distancia ni tiempo
-        if esperando_inicio:
-            esperando_inicio = False
+            # --- detectar cambio de nivel en caliente ---
+            try:
+                new_level = int(abecedario_level)
+            except Exception:
+                new_level = _level
+            if new_level != _level:
+                _level = new_level
+                configure_level()
+                # Mensaje visual
+                cv.putText(debug, f"Cambiado a nivel {_level}", (10, h-20),
+                           cv.FONT_HERSHEY_SIMPLEX, 0.8, (0,255,255), 2)
 
-        if reiniciar_flag:
-            letra_idx = 0
-            letra_idx_local = 0
-            reiniciar_flag = False
-            cap.release()
-            cap = cv.VideoCapture(0)
-            mostrar_felicitacion = False
-            esperando_inicio = True
-            fin_enviado_off = False  # permitimos nuevo ciclo
+            draw_header(debug, w)
+            draw_progress(debug, i_curr, len(seq_names))
 
-        if not mostrar_felicitacion:
+            # === Nivel terminado ===
+            if done:
+                if _level in (1, 2):
+                    msg = "Nivel completado. Pulsa 'Siguiente nivel' en la página."
+                else:
+                    msg = f"Examen terminado. Puntaje: {round(score,1)}"
+                (tw, th), _ = cv.getTextSize(msg, cv.FONT_HERSHEY_SIMPLEX, 0.9, 2)
+                cv.putText(debug, msg, ((w - tw)//2, h//2),
+                           cv.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+
+                # AUTOGUARDADO (solo una vez) en LVL 3
+                if _level == 3 and not finished_and_saved:
+                    ok_save, err = _auto_guardar_lv3(score)
+                    finished_and_saved = True
+                    info = "Resultados guardados automáticamente ✓" if ok_save else f"No se pudo guardar: {err}"
+                    cv.putText(debug, f"({info})", (10, h-20),
+                               cv.FONT_HERSHEY_SIMPLEX, 0.6,
+                               (0, 255, 0) if ok_save else (0, 0, 255), 2)
+
+                # Estado final para UI
+                try:
+                    abecedario_state = {
+                        "level": _level,
+                        "idx": len(seq_names),
+                        "total": len(seq_names),
+                        "current": "",
+                        "level_done": True,
+                        "show_refs": show_refs,
+                        "waiting_ready": False,
+                        "left": 0.0 if _level == 3 else None,
+                        "score": float(score) if _level == 3 else None,
+                    }
+                except Exception:
+                    pass
+
+                _, buf = cv.imencode('.jpg', debug)
+                try:
+                    yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
+                except (BrokenPipeError, ConnectionResetError, GeneratorExit):
+                    break
+                continue
+
+            # L3: esperar “¿Listo?”
+            if waiting_start_lv3:
+                cv.putText(debug, "DIFÍCIL: Pulsa '¿Listo?' en la página para comenzar.",
+                           (10, 135), cv.FONT_HERSHEY_SIMPLEX, 0.9, (0, 215, 255), 2)
+
+                # Estado para el HTML
+                try:
+                    abecedario_state = {
+                        "level": _level,
+                        "idx": i_curr,
+                        "total": len(seq_names),
+                        "current": seq_names[i_curr] if i_curr < len(seq_names) else "",
+                        "level_done": False,
+                        "show_refs": show_refs,
+                        "waiting_ready": True,
+                        "left": LV3_PER_LETTER_SEC,
+                        "score": float(score),
+                    }
+                except Exception:
+                    pass
+
+                # Emitir frame
+                _, buf = cv.imencode('.jpg', debug)
+                try:
+                    yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
+                except (BrokenPipeError, ConnectionResetError, GeneratorExit):
+                    break
+
+                # refresca bandera (sin cortar el stream)
+                try:
+                    waiting_start_lv3 = not bool(lv3_ready_flag)
+                except Exception:
+                    waiting_start_lv3 = True
+                if not waiting_start_lv3:
+                    per_letter_t0 = time.time()
+                continue
+
+            # Si terminamos todas las letras
+            if i_curr >= len(seq_names):
+                done = True
+                continue
+
+            # Objetivo actual
+            objetivo_name = seq_names[i_curr]
+            objetivo_idx  = seq_idxs[i_curr]
+            draw_target(debug, objetivo_name)
+
+            # Mediapipe + pred
             image = cv.cvtColor(frame, cv.COLOR_BGR2RGB)
             image.flags.writeable = False
             results = hands.process(image)
             image.flags.writeable = True
 
-            letra_detectada = ''
-            objetivo = secuencia_letras[letra_idx_local] if letra_idx_local < len(secuencia_letras) else None
+            curr_winner_id = -1
+            curr_winner_votes = 0
+            pred_txt_show = ""
 
-            if results.multi_hand_landmarks and objetivo:
-                for hand_landmarks in results.multi_hand_landmarks:
-                    brect = calc_bounding_rect(debug_image, hand_landmarks)
-                    landmark_list = calc_landmark_list(debug_image, hand_landmarks)
-                    processed = pre_process_landmark(landmark_list)
-                    class_id = classifier(processed)
-                    letra = labels[class_id]
-                    letra_detectada = letra
+            if results and results.multi_hand_landmarks:
+                hl = largest_hand(results.multi_hand_landmarks, w, h)
+                brect = calc_bounding_rect(debug, hl)
+                lm = calc_landmark_list(debug, hl)
+                feats = pre_process_landmark(lm)
 
-                    debug_image = draw_landmarks(debug_image, landmark_list)
-                    cv.putText(debug_image, letra.upper(), (brect[0], brect[1] - 10),
-                               cv.FONT_HERSHEY_SIMPLEX, 1.5, (0, 255, 0), 3)
+                debug = draw_landmarks(debug, lm)
 
-                    if letra == objetivo and not esperando_siguiente:
-                        # 🔔 Disparo al ESP32 simulando botón ACIERTO
-                        esp32_event(text=f"LETRA {letra.upper()} OK")
+                class_id, letra = safe_predict_label(feats)
+                if letra is not None:
+                    pred_txt_show = (letra or '').strip().upper()
+                    cv.putText(debug, pred_txt_show, (brect[0], brect[1] - 10),
+                               cv.FONT_HERSHEY_SIMPLEX, 1.1, (0, 255, 0), 2)
+                    vote_buf.append(class_id)
+                else:
+                    cv.putText(debug, f"ID {class_id}", (brect[0], brect[1] - 10),
+                               cv.FONT_HERSHEY_SIMPLEX, 0.9, (0, 200, 255), 2)
+                    vote_buf.append(class_id)
 
-                        letra_idx_local += 1
-                        letra_idx = letra_idx_local
-                        esperando_siguiente = True
-                        ultimo_acierto = time.time()
+                if len(vote_buf) >= 3:
+                    curr_winner_id, curr_winner_votes = Counter(vote_buf).most_common(1)[0]
+                else:
+                    curr_winner_id, curr_winner_votes = class_id, 1
 
-                        if letra_idx_local >= len(secuencia_letras):
-                            mostrar_felicitacion = True
-                        break
+            # Lógica de hold (y tiempo en L3)
+            now = time.time()
+            correct_now = (curr_winner_id == objetivo_idx and curr_winner_votes >= VOTOS_MIN)
 
-            if esperando_siguiente and (time.time() - ultimo_acierto >= tiempo_espera):
-                esperando_siguiente = False
+            if correct_now:
+                if not holding:
+                    holding = True
+                    hold_t0 = now
+                held = now - hold_t0
+            else:
+                holding = False
+                held = 0.0
 
-            if objetivo and letra_idx_local < len(secuencia_letras):
-                cv.putText(debug_image, f"Letra actual: {objetivo.upper()}", (10, 50),
-                           cv.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 0), 2)
+            # Barra de hold
+            if holding:
+                frac = min(1.0, held / HOLD_SEC)
+                cv.putText(debug, f"Sosteniendo correcto: {held:0.1f}s",
+                           (10, 165), cv.FONT_HERSHEY_SIMPLEX, 0.85, (40, 220, 40), 2)
+                cv.rectangle(debug, (10, 175), (10 + int(300*frac), 195),
+                             (40, 220, 40), -1)
+                cv.rectangle(debug, (10, 175), (310, 195), (100, 100, 100), 1)
+            else:
+                if pred_txt_show:
+                    cv.putText(debug, f"No coincide: {pred_txt_show}",
+                               (10, 165), cv.FONT_HERSHEY_SIMPLEX, 0.85, (0, 0, 255), 2)
 
-        else:
-            mensaje = "¡Felicidades! ¿Deseas repetirlo?"
-            font = cv.FONT_HERSHEY_SIMPLEX
-            escala = 1
-            grosor = 3
-            color = (0, 255, 0)
+            # Tiempo restante (solo L3)
+            left_val = None
+            if timed_mode:
+                elapsed = now - per_letter_t0
+                left = max(0.0, LV3_PER_LETTER_SEC - elapsed)
+                left_val = left
+                cv.putText(debug, f"Tiempo: {left:0.1f}s", (10, 135),
+                           cv.FONT_HERSHEY_SIMPLEX, 0.9, (0, 215, 255), 2)
 
-            (texto_ancho, texto_alto), _ = cv.getTextSize(mensaje, font, escala, grosor)
-            alto, ancho = debug_image.shape[:2]
-            x = (ancho - texto_ancho) // 2
-            y = alto // 2
+                if holding and (now - hold_t0) >= HOLD_SEC:
+                    # acierto
+                    i_curr += 1
+                    vote_buf.clear()
+                    holding = False
+                    hold_t0 = 0.0
+                    per_letter_t0 = time.time()
+                elif elapsed >= LV3_PER_LETTER_SEC:
+                    # fallo
+                    score = max(0.0, score - per_letter_penalty)
+                    i_curr += 1
+                    vote_buf.clear()
+                    holding = False
+                    hold_t0 = 0.0
+                    per_letter_t0 = time.time()
+            else:
+                # Fácil/Medio: sin tiempo por letra; avanza al cumplir HOLD_SEC
+                if holding and (now - hold_t0) >= HOLD_SEC:
+                    i_curr += 1
+                    vote_buf.clear()
+                    holding = False
+                    hold_t0 = 0.0
 
-            cv.putText(debug_image, mensaje, (x, y), font, escala, color, grosor, cv.LINE_AA)
+            # === Publicar estado para el HTML ===
+            try:
+                abecedario_state = {
+                    "level": _level,
+                    "idx": i_curr,
+                    "total": len(seq_names),
+                    "current": seq_names[i_curr] if i_curr < len(seq_names) else "",
+                    "level_done": (i_curr >= len(seq_names)),
+                    "show_refs": show_refs,                  # el HTML decide mostrar/ocultar
+                    "waiting_ready": False,                  # ya no estamos esperando aquí
+                    "left": (float(left_val) if timed_mode else None),
+                    "score": (float(score) if timed_mode else None),
+                }
+            except Exception:
+                pass
 
-        _, buffer = cv.imencode('.jpg', debug_image)
-        frame = buffer.tobytes()
-        yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+            # Emitir frame
+            _, buf = cv.imencode('.jpg', debug)
+            try:
+                yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
+            except (BrokenPipeError, ConnectionResetError, GeneratorExit):
+                break
 
-        # Mantener felicitación visible un rato y luego apagar ESP32 una sola vez
-        if mostrar_felicitacion:
-            if (time.time() - ultimo_acierto > 10) and not fin_enviado_off:
-                esp32_off()
-                fin_enviado_off = True
-            if time.time() - ultimo_acierto > 10:
-                _, buffer = cv.imencode('.jpg', debug_image)
-                frame = buffer.tobytes()
-                yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
-                continue
+    finally:
+        try:
+            cap.release()
+        except:
+            pass
 
-    cap.release()
+
 
 
 
@@ -1963,35 +2754,554 @@ def estado_palabras_basicas():
     st['age'] = now - (st['updated_at'] or now)  # segundos desde último update
     return st
 
+def gen_frames_salud():
+    """
+    Stream de reconocimiento para el GRUPO: SALUD
+    - Carga etiquetas desde model/keypoint_classifier/salud_label.csv
+    - Usa modelo específico 'keypoint_classifier_salud.tflite' si existe; fallback a 'classifier'
+    - Evalúa AMBAS manos; cada mano aporta un voto por frame
+    - Sin barras ni progreso: cuando hay votos estables -> muestra la PALABRA en grande
+    - Secuencias por sílabas: p.ej. HINCH + ADO => HINCHADO
+    - Dibuja ejes y cuadrantes (Q1..Q4) solo como referencia visual (no restringe)
+    """
+    import time, math
+    import numpy as np
+    from collections import deque, Counter
+    global hands
+
+    # ---------- Parámetros ----------
+    STABLE_VOTES = 3           # votos en ventana para considerar "estable"
+    VOTE_WINDOW  = 9           # tamaño de la ventana deslizante (frames)
+    SHOW_FINAL   = 2.2         # segundos a mostrar la palabra confirmada
+    EDGE_EPS     = 0.04        # tolerancia en ejes para determinar cuadrante
+    GAP_WINDOW   = 3.0         # máx. segundos entre sílabas de una misma palabra
+
+    # ---------- Carga de labels (grupo SALUD) ----------
+    salu_labels = load_labels_for('salud')  # lee model/keypoint_classifier/salud_label.csv
+    if not salu_labels:
+        black = np.zeros((480, 640, 3), dtype=np.uint8)
+        cv.putText(black, "Sin labels en salud_label.csv", (40, 240),
+                   cv.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 2)
+        _, buf = cv.imencode('.jpg', black)
+        for _ in range(240):
+            yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
+        return
+
+    id2name = {i: (n or '').strip() for i, n in enumerate(salu_labels)}
+    name2id = { (n or '').strip().lower(): i for i, n in enumerate(salu_labels)}
+
+    # ---------- Clasificador del grupo (fallback al global) ----------
+    try:
+        salud_cls = KeyPointClassifier(
+            model_path='model/keypoint_classifier/keypoint_classifier_salud.tflite'
+        )
+    except TypeError:
+        salud_cls = classifier
+    except Exception:
+        salud_cls = classifier
+
+    # ---------- Secuencias por sílabas ----------
+    # Puedes agregar más mapeos aquí (todo lowercase):
+    # "palabra_final": ["silaba1", "silaba2", ...]
+    sequences = {
+        "hinchado": ["hinch", "ado"],
+        # ejemplo de otra palabra: "inflamado": ["infla", "mado"]
+    }
+
+    # Estado por secuencia (FSM simple)
+    seq_state = {}
+    for final_word, parts in sequences.items():
+        seq_state[final_word] = {
+            "idx": 0,        # índice de la sílaba esperada (0..len(parts)-1)
+            "t_last": 0.0    # tiempo del último lock de sílaba
+        }
+
+    # ---------- (Opcional) reglas de gate por etiqueta ----------
+    # Por pedido: reconocer en TODOS los cuadrantes → "any" para todas.
+    gates_by_label = {}  # si quisieras restringir alguna: {"etiqueta": ("quadrant", 1)}
+
+    def norm_offsets(x, y, w, h):
+        """dx,dy normalizados al centro; dy positivo hacia ARRIBA."""
+        cx, cy = w / 2.0, h / 2.0
+        dx = (x - cx) / float(w)
+        dy = -(y - cy) / float(h)
+        return dx, dy
+
+    def quadrant_from_tip(dx, dy, eps=EDGE_EPS):
+        if abs(dx) < eps or abs(dy) < eps: return 0
+        if dx >  eps and dy >  eps: return 1
+        if dx < -eps and dy >  eps: return 2
+        if dx < -eps and dy < -eps: return 3
+        if dx >  eps and dy < -eps: return 4
+        return 0
+
+    def gate_ok(label_lower, dx, dy):
+        mode, val = gates_by_label.get(label_lower, ("any", None))
+        if mode == "any":
+            return True
+        if mode == "quadrant":
+            return quadrant_from_tip(dx, dy, EDGE_EPS) == int(val)
+        if mode == "bbox":
+            xmin, xmax, ymin, ymax = val
+            return (xmin <= dx <= xmax) and (ymin <= dy <= ymax)
+        return True
+
+    def draw_axes_and_quadrants(img):
+        """Ejes + marcas de cuadrantes (solo visual)."""
+        h, w = img.shape[:2]
+        cx, cy = w//2, h//2
+        # ejes
+        cv.line(img, (cx, 0), (cx, h), (70,70,70), 1)
+        cv.line(img, (0, cy), (w, cy), (70,70,70), 1)
+        # etiquetas Q1..Q4
+        cv.putText(img, "Q2", (10, 22), cv.FONT_HERSHEY_SIMPLEX, 0.6, (100,100,100), 2, cv.LINE_AA)         # arriba-izq
+        cv.putText(img, "Q1", (w-60, 22), cv.FONT_HERSHEY_SIMPLEX, 0.6, (100,100,100), 2, cv.LINE_AA)        # arriba-der
+        cv.putText(img, "Q3", (10, h-10), cv.FONT_HERSHEY_SIMPLEX, 0.6, (100,100,100), 2, cv.LINE_AA)        # abajo-izq
+        cv.putText(img, "Q4", (w-60, h-10), cv.FONT_HERSHEY_SIMPLEX, 0.6, (100,100,100), 2, cv.LINE_AA)      # abajo-der
+
+    # ---------- Cámara ----------
+    cap = cv.VideoCapture(0)
+    cap.set(cv.CAP_PROP_FRAME_WIDTH,  640)
+    cap.set(cv.CAP_PROP_FRAME_HEIGHT, 480)
+    cap.set(cv.CAP_PROP_FPS, 30)
+
+    # ---------- Estado de votación / visual ----------
+    vote_buf = deque(maxlen=VOTE_WINDOW)  # guarda nombres (strings) que pasaron gate
+    show_word  = ""
+    show_until = 0.0
+
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+
+            frame = cv.flip(frame, 1)
+            debug = frame.copy()
+            h, w = debug.shape[:2]
+
+            # overlay de cuadrantes
+            draw_axes_and_quadrants(debug)
+
+            # --- MediaPipe manos ---
+            rgb = cv.cvtColor(frame, cv.COLOR_BGR2RGB); rgb.flags.writeable = False
+            results = hands.process(rgb); rgb.flags.writeable = True
+
+            now = time.time()
+            row = 0
+
+            # ----- Evaluar AMBAS manos y votar por NOMBRE (si pasa gate) -----
+            if results and results.multi_hand_landmarks:
+                try:
+                    pairs = list(zip(results.multi_hand_landmarks, results.multi_handedness))
+                except Exception:
+                    pairs = [(hl, None) for hl in results.multi_hand_landmarks]
+
+                for hl, handed in pairs:
+                    lm = calc_landmark_list(debug, hl)
+                    debug = draw_landmarks(debug, lm)
+
+                    # predicción -> nombre
+                    feats = pre_process_landmark(lm)
+                    try:
+                        pid = int(salud_cls(feats))
+                    except Exception:
+                        pid = -1
+                    name = id2name.get(pid, '').strip()
+                    name_l = name.lower()
+
+                    # punta del índice y cuadrante (solo display)
+                    try:
+                        x8, y8 = lm[8]
+                    except Exception:
+                        x8, y8 = w // 2, h // 2
+                    dx, dy = norm_offsets(x8, y8, w, h)
+                    quad   = quadrant_from_tip(dx, dy, EDGE_EPS)
+
+                    # gate (por defecto: todos pasan)
+                    ok_gate = bool(name) and gate_ok(name_l, dx, dy)
+
+                    # punto (verde si pasa)
+                    cv.circle(debug, (x8, y8), 6, (0, 255, 0) if ok_gate else (140, 140, 140), -1)
+
+                    # leyenda por mano
+                    try:
+                        side = handed.classification[0].label  # 'Left'/'Right'
+                    except Exception:
+                        side = ""
+                    if name:
+                        tag = f"{side}: {name.upper()} (Q{quad})" if side else f"{name.upper()} (Q{quad})"
+                        cv.putText(debug, tag, (10, 30 + 24*row),
+                                   cv.FONT_HERSHEY_SIMPLEX, 0.65, (220,255,220), 2, cv.LINE_AA)
+                        row += 1
+
+                    # votar si pasa gate
+                    if ok_gate:
+                        vote_buf.append(name_l)
+
+            # ----- Conteo de votos actuales -----
+            stable_now = set()
+            if vote_buf:
+                counts = Counter(vote_buf)
+                # etiquetas que ya superaron el umbral
+                stable_now = {lbl for lbl, c in counts.items() if c >= STABLE_VOTES}
+
+            # ----- Lógica de SECUENCIAS (p.ej., HINCH + ADO => HINCHADO) -----
+            fired_sequence = None
+            for final_word, parts in sequences.items():
+                st = seq_state[final_word]
+
+                # si existe la palabra completa como clase y aparece estable, dispara directo
+                if final_word in stable_now:
+                    fired_sequence = final_word
+                    # reset del estado para futuras detecciones
+                    st["idx"] = 0
+                    st["t_last"] = 0.0
+                    break
+
+                # si no existe completa o aún no apareció, evaluamos por sílabas
+                # idx indica qué sílaba esperamos ahora
+                idx = st["idx"]
+                # si pasó mucho tiempo desde la última sílaba, reinicia
+                if idx > 0 and (now - st["t_last"]) > GAP_WINDOW:
+                    st["idx"] = 0
+                    idx = 0
+
+                # ¿la sílaba esperada está estable?
+                if idx < len(parts) and parts[idx] in stable_now:
+                    # avanzamos a la siguiente
+                    st["idx"] += 1
+                    st["t_last"] = now
+                    # ¿completamos todas las sílabas?
+                    if st["idx"] >= len(parts):
+                        fired_sequence = final_word
+                        # reset para siguientes ejecuciones
+                        st["idx"] = 0
+                        st["t_last"] = 0.0
+                        break
+
+            # si alguna secuencia disparó, mostramos la palabra final
+            if fired_sequence:
+                show_word  = fired_sequence.upper()
+                show_until = now + SHOW_FINAL
+                vote_buf.clear()
+
+            # ----- Overlay principal (sin barras) -----
+            cv.putText(debug, "Reconocimiento: SALUD (palabras entrenadas)", (10, h - 18),
+                       cv.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 0), 2, cv.LINE_AA)
+
+            # Animación de palabra confirmada
+            if show_word and now <= show_until:
+                frac = max(0.0, 1.0 - (show_until - now) / SHOW_FINAL)
+                scale = 1.45
+                (tw, th), _ = cv.getTextSize(show_word, cv.FONT_HERSHEY_SIMPLEX, scale, 4)
+                margin = 20
+                x0 = margin
+                x1 = max(margin, w - tw - margin)
+                x  = int(x0 + (x1 - x0) * frac)
+                y  = int(h * 0.82) + int(10 * math.sin(frac * math.pi))
+                cv.putText(debug, show_word, (x, y), cv.FONT_HERSHEY_SIMPLEX, scale, (50, 255, 50), 4, cv.LINE_AA)
+            elif now > show_until:
+                show_word = ""
+
+            # ----- Emitir frame -----
+            try:
+                _, buffer = cv.imencode('.jpg', debug)
+                yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
+            except (BrokenPipeError, ConnectionResetError, GeneratorExit):
+                break
+
+            time.sleep(0.002)
+
+    finally:
+        try:
+            cap.release()
+        except:
+            pass
+
+def gen_frames_saludos():
+    """
+    Detecta palabras entrenadas (grupo 'saludos') y muestra SOLO la palabra final:
+      - 'hola'     → cuadrante 1 (arriba-derecha)
+      - 'gracias'  → franja rectangular central inferior
+      - 'si'       → **secuencial**: primero 's' y luego 'i' (sin restricción espacial por defecto)
+    También acepta sílabas ('ho','la','gra','cias') si existen.
+    No dibuja barras ni contadores; solo la palabra final.
+    """
+    import time, math
+    import numpy as np
+    from collections import deque, Counter
+    global hands
+
+    # ---------- PARÁMETROS DE GATE ----------
+    EDGE_EPS       = 0.04
+    GATE_X_HALF    = 0.18
+    GATE_Y_TOP     = -0.06
+    GATE_Y_BOTTOM  = -0.55
+
+    # ---------- Labels del grupo 'saludos' ----------
+    sal_labels = load_labels_for('saludos')
+    if not sal_labels:
+        black = np.zeros((480, 640, 3), dtype=np.uint8)
+        cv.putText(black, "sin labels en saludos_label.csv", (40, 240),
+                   cv.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 2)
+        _, buf = cv.imencode('.jpg', black)
+        for _ in range(240):
+            yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
+        return
+
+    # Normalizador simple (minúsculas y sin tildes)
+    def _norm(s: str) -> str:
+        s = (s or '').strip().lower()
+        return (s.replace('á','a').replace('é','e').replace('í','i')
+                 .replace('ó','o').replace('ú','u'))
+
+    id2name = {i: (n or '').strip() for i, n in enumerate(sal_labels)}
+    name2id = {_norm(n): i for i, n in enumerate(sal_labels)}
+
+    # ---------- GATES por etiqueta ----------
+    def gate_for(label_norm):
+        if label_norm in ("hola","ho","la"):
+            return ("quadrant", 1)  # Q1
+        if label_norm in ("gracias","gra","cias"):
+            return ("bbox", (-GATE_X_HALF, GATE_X_HALF, GATE_Y_BOTTOM, GATE_Y_TOP))
+        # S e I sin restricción (cámbialo si quieres)
+        if label_norm in ("s","i"):
+            return ("any", None)
+        return ("any", None)
+
+    # Clasificador del grupo 'saludos' si existe
+    try:
+        sal_cls = KeyPointClassifier(model_path='model/keypoint_classifier/keypoint_classifier_saludos.tflite')
+    except Exception:
+        sal_cls = classifier
+
+    # ---------- Cámara ----------
+    cap = cv.VideoCapture(0)
+    cap.set(cv.CAP_PROP_FRAME_WIDTH,  640)
+    cap.set(cv.CAP_PROP_FRAME_HEIGHT, 480)
+    cap.set(cv.CAP_PROP_FPS, 30)
+
+    # Votación (por nombres que pasan gate) + animación final
+    vote_buf = deque(maxlen=7)
+    STABLE_VOTES  = 3
+    SHOW_FINAL    = 2.0
+    show_word     = ""
+    show_until    = 0.0
+    refractory_until = 0.0  # evita repetir inmediatamente
+
+    # FSM para HOLA y GRACIAS (cuando se usan sílabas)
+    GAP_WINDOW = 3.0
+
+    ho_locked = la_locked = False
+    t_ho = t_la = 0.0
+
+    gra_locked = cias_locked = False
+    t_gra = t_cias = 0.0
+
+    # ---------- NUEVO: FSM para SI = S → I ----------
+    s_locked = False
+    i_locked = False
+    t_s = t_i = 0.0
+
+    # Utilidades de plano
+    def norm_offsets(x, y, w, h):
+        cx, cy = w/2.0, h/2.0
+        dx = (x - cx) / float(w)
+        dy = - (y - cy) / float(h)  # + arriba
+        return dx, dy
+
+    def quadrant_from_tip(dx, dy, eps=EDGE_EPS):
+        if abs(dx) < eps or abs(dy) < eps: return 0
+        if dx >  eps and dy >  eps: return 1
+        if dx < -eps and dy >  eps: return 2
+        if dx < -eps and dy < -eps: return 3
+        if dx >  eps and dy < -eps: return 4
+        return 0
+
+    def region_gracias(dx, dy):
+        return (abs(dx) <= GATE_X_HALF) and (GATE_Y_BOTTOM <= dy <= GATE_Y_TOP)
+
+    def draw_axes(img):
+        h, w = img.shape[:2]
+        cx, cy = w//2, h//2
+        cv.line(img, (cx, 0), (cx, h), (70,70,70), 1)
+        cv.line(img, (0, cy), (w, cy), (70,70,70), 1)
+
+    def draw_gracias_zone(img):
+        h, w = img.shape[:2]
+        cx, cy = w/2.0, h/2.0
+        x_left  = int(cx + (-GATE_X_HALF) * w)
+        x_right = int(cx + ( GATE_X_HALF) * w)
+        y_top_px    = int(cy - (GATE_Y_TOP)    * h)
+        y_bottom_px = int(cy - (GATE_Y_BOTTOM) * h)
+        y1 = min(y_top_px, y_bottom_px); y2 = max(y_top_px, y_bottom_px)
+        cv.rectangle(img, (x_left, y1), (x_right, y2), (120, 90, 40), 1)
+
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok: break
+
+            frame = cv.flip(frame, 1)
+            debug = frame.copy()
+            h, w = debug.shape[:2]
+
+            draw_axes(debug)
+            draw_gracias_zone(debug)
+
+            # MediaPipe
+            rgb = cv.cvtColor(frame, cv.COLOR_BGR2RGB); rgb.flags.writeable = False
+            results = hands.process(rgb); rgb.flags.writeable = True
+
+            now = time.time()
+
+            # ----- evaluar ambas manos y votar por NOMBRE si pasa su gate -----
+            if results and results.multi_hand_landmarks:
+                try:
+                    pairs = list(zip(results.multi_hand_landmarks, results.multi_handedness))
+                except Exception:
+                    pairs = [(hl, None) for hl in results.multi_hand_landmarks]
+
+                for hl, _handed in pairs:
+                    lm = calc_landmark_list(debug, hl)
+                    debug = draw_landmarks(debug, lm)
+
+                    # pred → nombre normalizado
+                    feats = pre_process_landmark(lm)
+                    try:
+                        pid = int(sal_cls(feats))
+                    except Exception:
+                        pid = -1
+                    raw_name = id2name.get(pid, '')
+                    name_norm = _norm(raw_name)
+
+                    x8, y8 = lm[8]
+                    dx, dy = norm_offsets(x8, y8, w, h)
+
+                    # gate
+                    gtype, gval = gate_for(name_norm)
+                    ok_gate = False
+                    if gtype == "any":
+                        ok_gate = True
+                    elif gtype == "quadrant":
+                        ok_gate = (quadrant_from_tip(dx, dy, EDGE_EPS) == int(gval))
+                    elif gtype == "bbox":
+                        xmin, xmax, ymin, ymax = gval
+                        ok_gate = (xmin <= dx <= xmax) and (ymin <= dy <= ymax)
+
+                    # punto índice
+                    cv.circle(debug, (x8, y8), 6, (0,255,0) if ok_gate else (140,140,140), -1)
+
+                    if name_norm and ok_gate:
+                        vote_buf.append(name_norm)
+
+            # ---------- lógica de palabras completas (sin barras) ----------
+            counts = Counter(vote_buf)
+
+            # HOLA: usar palabra si existe; si no, ho+la por votos
+            hola_ok = ("hola" in name2id and counts.get("hola", 0) >= STABLE_VOTES) or \
+                      (counts.get("ho", 0) >= STABLE_VOTES and counts.get("la", 0) >= STABLE_VOTES)
+
+            # GRACIAS: análogo
+            gracias_ok = ("gracias" in name2id and counts.get("gracias", 0) >= STABLE_VOTES) or \
+                         (counts.get("gra", 0) >= STABLE_VOTES and counts.get("cias", 0) >= STABLE_VOTES)
+
+            # ===== NUEVO: SI como secuencia S → I (sin restricción espacial) =====
+            # Votos por letras
+            cnt_s = counts.get("s", 0)
+            cnt_i = counts.get("i", 0)
+
+            # Desbloqueo por votos + ventana de tiempo
+            if not s_locked and cnt_s >= STABLE_VOTES:
+                s_locked = True
+                t_s = now
+                vote_buf.clear()  # limpia para que la 'i' siguiente cuente fresca
+
+            elif s_locked and not i_locked:
+                # si pasa demasiado tiempo sin 'i', resetea
+                if (now - t_s) > GAP_WINDOW:
+                    s_locked = False
+                elif cnt_i >= STABLE_VOTES:
+                    i_locked = True
+                    t_i = now
+
+            si_ok = s_locked and i_locked
+
+            # Cuando una palabra está lista, muestra SOLO la palabra y entra en periodo refractario
+            if now >= refractory_until:
+                if hola_ok:
+                    show_word = "HOLA"; show_until = now + SHOW_FINAL
+                    refractory_until = show_until
+                    vote_buf.clear()
+                    # reset SI por si venías en mitad
+                    s_locked = i_locked = False
+                elif gracias_ok:
+                    show_word = "GRACIAS"; show_until = now + SHOW_FINAL
+                    refractory_until = show_until
+                    vote_buf.clear()
+                    s_locked = i_locked = False
+                elif si_ok:
+                    show_word = "SI"; show_until = now + SHOW_FINAL
+                    refractory_until = show_until
+                    vote_buf.clear()
+                    # reset la FSM de SI para futuras detecciones
+                    s_locked = i_locked = False
+
+            # Render: SOLO palabra final
+            if show_word and now <= show_until:
+                frac = max(0.0, 1.0 - (show_until - now) / SHOW_FINAL)
+                scale = 1.35
+                (tw, th), _ = cv.getTextSize(show_word, cv.FONT_HERSHEY_SIMPLEX, scale, 4)
+                margin = 20
+                x0 = margin; x1 = max(margin, w - tw - margin)
+                x = int(x0 + (x1 - x0) * frac)
+                y = int(h*0.78) + int(10 * math.sin(frac * math.pi))
+                cv.putText(debug, show_word, (x, y), cv.FONT_HERSHEY_SIMPLEX, scale, (50,255,50), 4, cv.LINE_AA)
+            elif now > show_until:
+                show_word = ""
+
+            # Reset parcial de FSM SI si se venció la ventana sin completar
+            if s_locked and not i_locked and (now - t_s) > GAP_WINDOW:
+                s_locked = i_locked = False
+
+            # Emitir frame
+            try:
+                _, buffer = cv.imencode('.jpg', debug)
+                yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
+            except (BrokenPipeError, ConnectionResetError, GeneratorExit):
+                break
+
+            time.sleep(0.002)
+
+    finally:
+        try: cap.release()
+        except: pass
+
 def gen_frames_palabras_basicas():
     """
-    Secuencia de palabras (sólo labels con índice >= WORDS_START_IDX).
-    Dibuja estado en el video:
-      - Correcto (verde) cuando coincide.
-      - No coincide (rojo) cuando hay predicción distinta >= WORDS_START_IDX.
-      - Esperando detección (amarillo) cuando no hay predicción válida.
-    (Opcional) Actualiza current_word_state para que el front pueda mostrar estado textual.
+    Secuencia de letras/palabras para práctica básica.
+    - Ya NO usa WORDS_START_IDX.
+    - Toma como objetivos las letras de 'letras_abecedario' (en su orden).
+      Si alguna no existe en labels, la omite y avisa.
+    - Si no hay 'letras_abecedario' o queda vacío, usa TODAS las labels.
+    - Usa safe_predict_label() para evitar IndexError si el modelo devuelve id fuera de rango.
     """
-    # Asegúrate de tener estos globals declarados en tu app:
-    # WORDS_START_IDX = 9
-    # labels (cargadas desde keypoint_classifier_label.csv)
-    # get_word_labels()  -> retorna (names, idxs) filtrados (idx >= 9)
-    # current_word_state = {'objetivo':'','pred':'','match':False,'updated_at':0.0}  # opcional
     global classifier, hands, reiniciar_palabras_flag
     try:
-        # si usas barra de estado por JSON:
         global current_word_state
     except NameError:
         current_word_state = {'objetivo':'','pred':'','match':False,'updated_at':0.0}
 
     cap = cv.VideoCapture(0)
 
-    # ① Palabras dinámicamente: sólo labels con idx >= WORDS_START_IDX
-    names, idxs = get_word_labels()
+    # Construye objetivos dinámicamente
+    names, idxs, missing = build_basic_targets_from_letras_or_all()
     if not names:
+        # no debería pasar, pero por si acaso
         black = np.zeros((480, 640, 3), dtype=np.uint8)
-        cv.putText(black, f"Sin labels >= {WORDS_START_IDX}", (40, 240),
-                   cv.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 255), 2)
+        cv.putText(black, "Sin objetivos disponibles (labels vacías).", (40, 240),
+                   cv.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 2)
         _, buf = cv.imencode('.jpg', black)
         yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
         cap.release()
@@ -2003,134 +3313,157 @@ def gen_frames_palabras_basicas():
     ultimo_acierto = 0.0
     mostrar_felicitacion = False
     esperando_inicio = True
-
-    # Para escalar consejos: tiempo desde el último acierto
     last_match_ts = time.time()
 
+    # para mostrar el aviso de faltantes solo un rato
+    show_missing_until = time.time() + 4.0 if missing else 0.0
+
     def draw_status(image, text, color, y0=150):
-        # Pequeña banda de estado
-        cv.putText(image, text, (10, y0),
-                   cv.FONT_HERSHEY_SIMPLEX, 0.95, color, 2, cv.LINE_AA)
+        cv.putText(image, text, (10, y0), cv.FONT_HERSHEY_SIMPLEX, 0.95, color, 2, cv.LINE_AA)
 
-    while True:
-        ret, frame = cap.read()
-        if not ret:
-            break
+    try:
+        while True:
+            ret, frame = cap.read()
+            if not ret:
+                break
 
-        frame = cv.flip(frame, 1)
-        debug_image = copy.deepcopy(frame)
+            frame = cv.flip(frame, 1)
+            debug_image = copy.deepcopy(frame)
 
-        if esperando_inicio:
-            esperando_inicio = False
+            if esperando_inicio:
+                esperando_inicio = False
 
-        if reiniciar_palabras_flag:
-            palabra_idx_local = 0
-            reiniciar_palabras_flag = False
-            cap.release()
-            cap = cv.VideoCapture(0)
-            mostrar_felicitacion = False
-            esperando_inicio = True
-            last_match_ts = time.time()
+            if reiniciar_palabras_flag:
+                palabra_idx_local = 0
+                reiniciar_palabras_flag = False
+                mostrar_felicitacion = False
+                esperando_inicio = True
+                last_match_ts = time.time()
+                # reconstruye por si agregaste letras nuevas mientras tanto
+                names, idxs, missing = build_basic_targets_from_letras_or_all()
+                show_missing_until = time.time() + 4.0 if missing else 0.0
 
-        if not mostrar_felicitacion:
-            image = cv.cvtColor(frame, cv.COLOR_BGR2RGB)
-            image.flags.writeable = False
-            results = hands.process(image)
-            image.flags.writeable = True
+            if not mostrar_felicitacion:
+                image = cv.cvtColor(frame, cv.COLOR_BGR2RGB)
+                image.flags.writeable = False
+                results = hands.process(image)
+                image.flags.writeable = True
 
-            objetivo_name = names[palabra_idx_local] if palabra_idx_local < len(names) else None
-            objetivo_idx  = idxs[palabra_idx_local]  if palabra_idx_local < len(idxs)  else None
-            objetivo_norm = (objetivo_name or '').lower()
+                objetivo_name = names[palabra_idx_local] if palabra_idx_local < len(names) else None
+                objetivo_idx  = idxs[palabra_idx_local]  if palabra_idx_local < len(idxs)  else None
 
-            pred_txt = ''     # última predicción (texto)
-            class_id = -1     # última predicción (índice)
-            hay_pred_valida = False  # pred válida (>= WORDS_START_IDX)
+                pred_txt = ''
+                class_id = -1
 
-            if results.multi_hand_landmarks and objetivo_name is not None:
-                for hand_landmarks in results.multi_hand_landmarks:
-                    brect = calc_bounding_rect(debug_image, hand_landmarks)
-                    landmark_list = calc_landmark_list(debug_image, hand_landmarks)
-                    processed = pre_process_landmark(landmark_list)
+                if results.multi_hand_landmarks and objetivo_name is not None:
+                    for hand_landmarks in results.multi_hand_landmarks:
+                        brect = calc_bounding_rect(debug_image, hand_landmarks)
+                        landmark_list = calc_landmark_list(debug_image, hand_landmarks)
+                        processed = pre_process_landmark(landmark_list)
 
-                    class_id = classifier(processed)
-                    pred_txt = labels[class_id] if 0 <= class_id < len(labels) else ''
+                        # Predicción segura
+                        class_id, letra = safe_predict_label(processed)
 
-                    # Dibujo landmarks y, si la pred es válida (>= umbral), mostrarla
-                    debug_image = draw_landmarks(debug_image, landmark_list)
-                    if class_id >= WORDS_START_IDX:
-                        hay_pred_valida = True
-                        cv.putText(debug_image, pred_txt.upper(), (brect[0], brect[1] - 10),
-                                   cv.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 2)
+                        # Dibuja landmarks siempre
+                        debug_image = draw_landmarks(debug_image, landmark_list)
 
-                    # Acierto exacto (mismo índice objetivo) y "debounce"
-                    if (class_id == objetivo_idx) and not esperando_siguiente:
-                        palabra_idx_local += 1
-                        esperando_siguiente = True
-                        ultimo_acierto = time.time()
-                        last_match_ts = ultimo_acierto
-                        if palabra_idx_local >= len(names):
-                            mostrar_felicitacion = True
-                        break
+                        # Muestra predicción si hay etiqueta
+                        if letra is not None:
+                            pred_txt = letra
+                            cv.putText(debug_image, letra.upper(), (brect[0], brect[1] - 10),
+                                       cv.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 2)
+                        else:
+                            pred_txt = f"ID {class_id}"
+                            cv.putText(debug_image, pred_txt, (brect[0], brect[1] - 10),
+                                       cv.FONT_HERSHEY_SIMPLEX, 0.9, (0, 200, 255), 2)
 
-            # Debounce entre aciertos
-            if esperando_siguiente and (time.time() - ultimo_acierto >= tiempo_espera):
-                esperando_siguiente = False
+                        # Acierto exacto y 'debounce'
+                        if (class_id == objetivo_idx) and not esperando_siguiente:
+                            palabra_idx_local += 1
+                            esperando_siguiente = True
+                            ultimo_acierto = time.time()
+                            last_match_ts = ultimo_acierto
+                            if palabra_idx_local >= len(names):
+                                mostrar_felicitacion = True
+                            break
 
-            # UI: palabra actual + progreso
-            if objetivo_name and palabra_idx_local < len(names):
-                cv.putText(debug_image, f"Palabra actual: {objetivo_name.upper()}", (10, 50),
-                           cv.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 0), 2)
-                progreso = int((palabra_idx_local / len(names)) * 100)
-                cv.rectangle(debug_image, (10, 80), (10 + int(progreso * 5), 100), (0, 255, 255), -1)
-                cv.putText(debug_image, f"Progreso: {palabra_idx_local}/{len(names)}",
-                           (10, 120), cv.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2)
+                # Debounce entre aciertos
+                if esperando_siguiente and (time.time() - ultimo_acierto >= tiempo_espera):
+                    esperando_siguiente = False
 
-            # === Estado/Errores en overlay ===
-            now = time.time()
-            if mostrar_felicitacion:
-                pass
-            else:
-                if hay_pred_valida:
-                    if class_id == objetivo_idx:
-                        draw_status(debug_image, "✅ Correcto", (40, 200, 40), y0=150)
-                    else:
-                        # No coincide (hay pred válida pero distinta)
-                        draw_status(debug_image, f"❌ No coincide: {pred_txt.upper()}", (0, 0, 255), y0=150)
-                        # Consejos escalados por tiempo sin acierto
-                        sin_acierto = int(now - last_match_ts)
-                        if sin_acierto >= 8:
-                            draw_status(debug_image, "Tip: acerca la mano, separa dedos y repite la seña objetivo.", (0, 215, 255), y0=185)
-                        elif sin_acierto >= 4:
-                            draw_status(debug_image, "Tip: ajusta encuadre/posición y mantén la postura estable.", (0, 215, 255), y0=185)
+                # UI: objetivo y progreso
+                if objetivo_name and palabra_idx_local < len(names):
+                    cv.putText(debug_image, f"Objetivo: {objetivo_name.upper()}",
+                               (10, 50), cv.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 0), 2)
+                    progreso = int((palabra_idx_local / len(names)) * 100)
+                    cv.rectangle(debug_image, (10, 80), (10 + int(progreso * 5), 100),
+                                 (0, 255, 255), -1)
+                    cv.putText(debug_image, f"Progreso: {palabra_idx_local}/{len(names)}",
+                               (10, 120), cv.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2)
+
+                # Avisos
+                now = time.time()
+                if mostrar_felicitacion:
+                    pass
                 else:
-                    # Sin pred valida >= umbral
-                    draw_status(debug_image, "⏳ Esperando detección válida (>= índice 9)…", (0, 215, 255), y0=150)
+                    if pred_txt:
+                        if class_id == objetivo_idx:
+                            draw_status(debug_image, "✅ Correcto", (40, 200, 40), y0=150)
+                        else:
+                            # Si hubo pred distinta, lo mostramos
+                            draw_status(debug_image, f"❌ No coincide: {str(pred_txt).upper()}",
+                                        (0, 0, 255), y0=150)
+                            sin_acierto = int(now - last_match_ts)
+                            if sin_acierto >= 8:
+                                draw_status(debug_image, "Tip: acerca la mano, separa dedos y mantén estable.",
+                                            (0, 215, 255), y0=185)
+                            elif sin_acierto >= 4:
+                                draw_status(debug_image, "Tip: reencuadra la mano y repite la postura objetivo.",
+                                            (0, 215, 255), y0=185)
+                    else:
+                        draw_status(debug_image, "⏳ Esperando detección…", (0, 215, 255), y0=150)
 
-            # (Opcional) expone estado para la UI HTML por JSON
-            current_word_state['objetivo'] = objetivo_name or ''
-            current_word_state['pred'] = pred_txt or ''
-            current_word_state['match'] = (class_id == objetivo_idx) if (objetivo_name is not None and class_id >= 0) else False
-            current_word_state['updated_at'] = now
+                # Mensaje de letras faltantes (solo unos segundos)
+                if missing and now < show_missing_until:
+                    msg = "Faltan entrenar: " + ", ".join(missing)
+                    cv.putText(debug_image, msg, (10, 140 if not pred_txt else 215),
+                               cv.FONT_HERSHEY_SIMPLEX, 0.8, (0, 215, 255), 2, cv.LINE_AA)
 
-        else:
-            mensaje = "¡Felicidades! ¿Deseas repetirlo?"
-            font = cv.FONT_HERSHEY_SIMPLEX
-            (tw, th), _ = cv.getTextSize(mensaje, font, 1, 3)
-            h, w = debug_image.shape[:2]
-            x = (w - tw)//2; y = h//2
-            cv.putText(debug_image, mensaje, (x, y), font, 1, (0, 255, 0), 3, cv.LINE_AA)
+                # (Opcional) estado para el front
+                current_word_state['objetivo'] = objetivo_name or ''
+                current_word_state['pred'] = (pred_txt or '')
+                current_word_state['match'] = (class_id == objetivo_idx) if (objetivo_name is not None and class_id >= 0) else False
+                current_word_state['updated_at'] = now
 
-        # Emitir frame
-        _, buffer = cv.imencode('.jpg', debug_image)
-        yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
+            else:
+                mensaje = "¡Felicidades! ¿Deseas repetirlo?"
+                font = cv.FONT_HERSHEY_SIMPLEX
+                (tw, th), _ = cv.getTextSize(mensaje, font, 1, 3)
+                h, w = debug_image.shape[:2]
+                x = (w - tw)//2; y = h//2
+                cv.putText(debug_image, mensaje, (x, y), font, 1, (0, 255, 0), 3, cv.LINE_AA)
 
-        # Mantener la felicitación visible un rato
-        if mostrar_felicitacion and (time.time() - ultimo_acierto > 10):
+            # Emitir frame
             _, buffer = cv.imencode('.jpg', debug_image)
-            yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
-            continue
+            try:
+                yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
+            except (BrokenPipeError, ConnectionResetError, GeneratorExit):
+                break
 
-    cap.release()
+            # Mantener la felicitación visible un rato (sin cortar)
+            if mostrar_felicitacion and (time.time() - ultimo_acierto > 10):
+                _, buffer = cv.imencode('.jpg', debug_image)
+                try:
+                    yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
+                except (BrokenPipeError, ConnectionResetError, GeneratorExit):
+                    break
+                continue
+    finally:
+        try:
+            cap.release()
+        except:
+            pass
+
 
 
 from collections import deque, Counter

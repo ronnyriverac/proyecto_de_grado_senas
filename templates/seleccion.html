@@ -29,11 +29,12 @@
     }
     .btn-modulo:hover{ transform: translateY(-1px); }
     .btn-abecedario   { background: linear-gradient(135deg,#0d6efd,#0b5ed7); color:#fff; }
-    .btn-palabras     { background: linear-gradient(135deg,#6610f2,#520dc2); color:#fff; }
-    .btn-movimiento   { background: linear-gradient(135deg,#0ea5e9,#0b94d1); color:#fff; }
     .btn-entrenamiento{ background: linear-gradient(135deg,#198754,#157347); color:#fff; }
     .btn-resultados   { background: linear-gradient(135deg,#dc3545,#bb2d3b); color:#fff; }
     .btn-crud         { background: linear-gradient(135deg,#6f42c1,#59359a); color:#fff; }
+    /* NUEVOS estilos */
+    .btn-saludos      { background: linear-gradient(135deg,#0dcaf0,#20c997); color:#fff; }
+    .btn-salud        { background: linear-gradient(135deg,#ff7a59,#ff4d6d); color:#fff; } /* Salud */
     .badge-role{
       background:rgba(255,255,255,.08);
       border:1px solid rgba(255,255,255,.12);
@@ -81,11 +82,13 @@
             <a href="{{ url_for('modulo_abecedario') }}" class="btn btn-modulo btn-abecedario">
               <i class="bi bi-alphabet me-2"></i> Abecedario
             </a>
-            <a href="{{ url_for('modulo_palabras_basicas') }}" class="btn btn-modulo btn-palabras">
-              <i class="bi bi-translate me-2"></i> Palabras básicas (estáticas)
+            <!-- Saludos por sílabas -->
+            <a href="{{ url_for('pagina_saludos') }}" class="btn btn-modulo btn-saludos">
+              <i class="bi bi-hand-index-thumb me-2"></i> Saludos (HO + LA → HOLA)
             </a>
-            <a href="{{ url_for('modulo_palabras_movimiento') }}" class="btn btn-modulo btn-movimiento">
-              <i class="bi bi-activity me-2"></i> Palabras en movimiento
+            <!-- NUEVO: Salud (solo mostrar lo entrenado) -->
+            <a href="{{ url_for('pagina_salud') }}" class="btn btn-modulo btn-salud">
+              <i class="bi bi-heart-pulse me-2"></i> Salud (palabras entrenadas)
             </a>
           </div>
         </div>

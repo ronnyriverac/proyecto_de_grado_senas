@@ -43,6 +43,8 @@
     .btn-gradient { background: linear-gradient(135deg, #0d6efd, #6610f2); border: none; }
     .btn-gradient:hover { filter: brightness(1.05); }
     footer { color: #9aa0a6; }
+    .badge-lvl { font-weight: 600; letter-spacing: .5px; }
+    #imagenLetra { max-width: 260px; border: 3px solid rgba(255,255,255,0.85); border-radius: 12px; }
   </style>
 </head>
 
@@ -73,53 +75,68 @@
     </nav>
 
     <div class="row g-4">
-      <!-- Izquierda: Video + controles + temporizador + botones finales -->
+      <!-- Izquierda: Video + controles + examen + acciones -->
       <div class="col-lg-8">
         <div class="card-surface p-3 p-md-4 text-center">
-          <h2 class="h4 text-start mb-3">Aprende el Abecedario en Lengua de Señas</h2>
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <h2 class="h4 text-start mb-0">Abecedario (Keypoint.csv)</h2>
+            <span id="badgeNivel" class="badge text-bg-info badge-lvl">LVL Fácil</span>
+          </div>
 
-          <!-- Controles de cámara -->
-          <div class="d-flex gap-2 mb-3">
+          <div class="d-flex flex-wrap gap-2 mb-3">
             <button id="btnStart" class="btn btn-gradient">
               <i class="bi bi-camera-video-fill me-1"></i> Iniciar cámara
             </button>
             <button id="btnStop" class="btn btn-secondary" disabled>
               <i class="bi bi-stop-circle me-1"></i> Detener
             </button>
+
+            <!-- Controles de nivel -->
+            <button id="btnNextLevel" class="btn btn-warning ms-auto" style="display:none;">
+              <i class="bi bi-arrow-right-circle me-1"></i> Siguiente nivel
+            </button>
+            <button id="btnReady" class="btn btn-success ms-auto" style="display:none;">
+              <i class="bi bi-flag me-1"></i> ¿Listo?
+            </button>
           </div>
 
           <div class="camara-container">
-            <!-- Overlay de estado -->
             <div class="overlay-pill" id="overlayInfo" style="display:none;">
               <span id="overlayText">Preparando cámara…</span>
             </div>
-
-            <!-- Video: SIN SRC por defecto (no enciende hasta que el usuario presione iniciar) -->
             <img class="camara" id="videoFeed" alt="Video del módulo abecedario (apagado)">
           </div>
 
-          <!-- Temporizador visible -->
-          <div id="temporizadorContenedor" class="mt-3" style="display: none;">
-            <div class="alert alert-warning text-dark d-inline-flex align-items-center gap-2 py-2 px-3 mb-0" role="alert" style="border-radius: 999px;">
-              <i class="bi bi-stopwatch-fill"></i>
-              <strong>Tiempo restante:</strong>
-              <span id="tiempoRestante">30</span> s
+          <!-- Panel examen (solo LVL 3) -->
+          <div id="panelExamen" class="mt-3" style="display:none;">
+            <div class="alert alert-warning text-dark d-inline-flex align-items-center gap-3 py-2 px-3 mb-0" role="alert" style="border-radius: 999px;">
+              <div><i class="bi bi-stopwatch-fill"></i> <strong>Tiempo por letra:</strong> <span id="tiempoLetra">5.0</span> s</div>
+              <div><i class="bi bi-trophy-fill ms-2"></i> <strong>Puntaje:</strong> <span id="puntaje">100.0</span></div>
             </div>
+            <div class="text-muted small mt-2">Debes sostener la letra correcta al menos 3 segundos dentro del tiempo disponible.</div>
           </div>
 
-          <!-- Botones finales -->
-          <div id="botonesFinales" class="text-center mt-4" style="display: none;">
+          <!-- Acciones finales -->
+          <div id="accionesFinales" class="text-center mt-4" style="display:none;">
             <form method="POST" action="{{ url_for('reiniciar_abecedario_redirect') }}" class="d-inline-block me-2 mb-2">
               <button type="submit" class="btn btn-warning btn-lg">
                 <i class="bi bi-arrow-repeat me-1"></i> Repetir desde A
               </button>
             </form>
 
-            <form method="POST" action="{{ url_for('guardar_resultados_abecedario') }}" class="d-inline-block me-2 mb-2">
-              <button type="submit" class="btn btn-success btn-lg">
+            <!-- Guardado manual SOLO para LVL 1/2 (lleva hidden de puntaje por si decides calcularlo) -->
+            <form id="formGuardarManual" method="POST" action="{{ url_for('guardar_resultados_abecedario') }}" class="d-inline-block me-2 mb-2">
+              <!-- 👇 NUEVO: oculto para enviar el puntaje al backend -->
+              <input type="hidden" name="puntaje" id="puntajeInput" value="">
+              <button type="submit" id="btnGuardarManual" class="btn btn-success btn-lg">
                 <i class="bi bi-save2-fill me-1"></i> Guardar Resultados
               </button>
             </form>
+
+            <!-- Nota de autoguardado para LVL 3 -->
+            <div id="notaAutoGuardado" class="alert alert-success d-inline-flex align-items-center py-2 px-3 mb-2" role="alert" style="display:none; border-radius: 999px;">
+              <i class="bi bi-check2-circle me-2"></i> Resultados guardados automáticamente.
+            </div>
 
             <a href="{{ url_for('seleccion') }}" class="btn btn-secondary btn-lg mb-2">
               <i class="bi bi-arrow-left-circle me-1"></i> Volver al Menú
@@ -128,15 +145,15 @@
         </div>
       </div>
 
-      <!-- Derecha: Instrucción + Progreso + Referencia -->
+      <!-- Derecha: Instrucción + Progreso + Referencia lateral -->
       <div class="col-lg-4">
         <div class="card-surface p-4 mb-4">
           <h5 class="mb-2">📘 Instrucción</h5>
           <p class="mb-2 text-secondary">
-            La letra que debes realizar aparecerá en la cámara, en la esquina superior izquierda.
+            La letra objetivo se muestra sobre el video. En <b>Fácil</b> y <b>Medio</b> verás además la referencia visual aquí al lado.
           </p>
           <p class="mb-0 text-secondary">
-            Cuando la hagas correctamente, pasarás automáticamente a la siguiente.
+            Sostén la letra correcta durante <b>3 segundos</b> para avanzar. En <b>Difícil</b>, pulsa <b>¿Listo?</b> y tendrás <b>5 segundos</b> para sostenerla.
           </p>
         </div>
 
@@ -146,18 +163,18 @@
             <div class="progress-bar progress-bar-striped progress-bar-animated bg-info" style="width: 0%;" id="progresoBarra">0%</div>
           </div>
           <div class="d-flex justify-content-between mt-2 small text-secondary">
-            <span>Letra <span id="contadorLetra">0</span> / <span id="totalLetrasSpan">9</span></span>
-            <span id="nombreLetra" class="text-uppercase">A</span>
+            <span>Letra <span id="contadorLetra">0</span> / <span id="totalLetrasSpan">0</span></span>
+            <span id="nombreLetra" class="text-uppercase">—</span>
           </div>
         </div>
 
-        <div class="card-surface p-3 text-center">
+        <div id="panelReferencia" class="card-surface p-3 text-center">
           <h5 class="mb-3">Referencia de la seña</h5>
           <img id="imagenLetra"
-               src="{{ url_for('static', filename='imagenes_abecedario/a.png') }}"
+               src=""
                alt="Letra actual"
-               class="img-fluid"
-               style="max-width: 240px; border: 3px solid rgba(255,255,255,0.85); border-radius: 12px;">
+               class="img-fluid">
+          <div class="text-muted small mt-2">Si no ves imagen, revisa <code>static/imagenes_abecedario/</code>.</div>
         </div>
       </div>
     </div>
@@ -169,167 +186,192 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
   <script>
-    // --- Configuración (ajusta si cambias el set del backend) ---
-    const totalLetras = 9;  // UI de ejemplo A..I, ajusta a 26 si usas todo el abecedario
-    const letras = ['a','b','c','d','e','f','g','h','i'];
-
-    // --- Estado ---
-    let segundosRestantes = 30;
-    let temporizadorIniciado = false;
-    let intervaloTiempo = null;
-    let pollInterval = null;
+    // --- Estado UI ---
     let streamOn = false;
-
-    // Mostrar total
-    document.getElementById('totalLetrasSpan').textContent = totalLetras;
+    let pollInterval = null;
 
     // Elementos
     const overlay = document.getElementById('overlayInfo');
     const overlayText = document.getElementById('overlayText');
     const video = document.getElementById('videoFeed');
     const btnStart = document.getElementById('btnStart');
-    const btnStop = document.getElementById('btnStop');
+    const btnStop  = document.getElementById('btnStop');
+    const btnNext  = document.getElementById('btnNextLevel');
+    const btnReady = document.getElementById('btnReady');
 
-    // Iniciar cámara sólo bajo acción del usuario
-    function startCamera() {
-      if (streamOn) return;
-      overlayText.textContent = 'Conectando cámara…';
+    const badgeNivel   = document.getElementById('badgeNivel');
+    const progBarra    = document.getElementById('progresoBarra');
+    const spanIdx      = document.getElementById('contadorLetra');
+    const spanTotal    = document.getElementById('totalLetrasSpan');
+    const spanNombre   = document.getElementById('nombreLetra');
+    const imgRef       = document.getElementById('imagenLetra');
+    const panelRef     = document.getElementById('panelReferencia');
+    const panelExamen  = document.getElementById('panelExamen');
+    const spanTiempo   = document.getElementById('tiempoLetra');
+    const spanPuntaje  = document.getElementById('puntaje');
+    const accionesFin  = document.getElementById('accionesFinales');
+    const formGuardar  = document.getElementById('formGuardarManual');
+    const btnGuardar   = document.getElementById('btnGuardarManual');
+    const notaAuto     = document.getElementById('notaAutoGuardado');
+    const inputPuntaje = document.getElementById('puntajeInput'); // 👈 NUEVO
+
+    // Imagen placeholder si falta la referencia
+    const PLACEHOLDER = "{{ url_for('static', filename='imagenes_abecedario/_placeholder.png') }}";
+
+    function setBadge(level){
+      if(level===1){ badgeNivel.textContent = 'LVL Fácil'; badgeNivel.className = 'badge text-bg-info badge-lvl'; }
+      else if(level===2){ badgeNivel.textContent = 'LVL Medio'; badgeNivel.className = 'badge text-bg-primary badge-lvl'; }
+      else { badgeNivel.textContent = 'LVL Difícil'; badgeNivel.className = 'badge text-bg-danger badge-lvl'; }
+    }
+
+    function showOverlayMsg(msg, ms=1200){
+      overlayText.textContent = msg;
       overlay.style.display = 'inline-block';
+      setTimeout(()=> overlay.style.display='none', ms);
+    }
 
-      // asigna src del stream con anti-cache
+    function startCamera(){
+      if(streamOn) return;
+      showOverlayMsg('Conectando cámara…');
       video.src = "{{ url_for('video_abecedario') }}" + '?t=' + Date.now();
       video.alt = 'Video del módulo abecedario (encendido)';
       streamOn = true;
       btnStart.disabled = true;
-      btnStop.disabled = false;
-
-      // comenzar polling de progreso
+      btnStop.disabled  = false;
       startPolling();
-
-      // pequeño delay para ocultar overlay
-      setTimeout(() => { overlay.style.display = 'none'; }, 1000);
     }
 
-    // Detener cámara: quita src y notifica backend para liberar estado si corresponde
-    function stopCamera() {
-      if (!streamOn) return;
+    function stopCamera(){
+      if(!streamOn) return;
       video.src = '';
       video.alt = 'Video del módulo abecedario (apagado)';
       streamOn = false;
       btnStart.disabled = false;
-      btnStop.disabled = true;
-
-      // detener temporizador y UI
-      stopTimer();
-      hideElement('temporizadorContenedor');
-      showOverlayMsg('Cámara detenida');
-
-      // detener polling
+      btnStop.disabled  = true;
       stopPolling();
-
-      // opcional: avisar al backend que detenga cualquier conteo
-      fetch('{{ url_for("detener_abecedario") }}').catch(()=>{});
+      // Tu ruta actual /detener_abecedario acepta GET (si fuera POST, ajústalo)
+      fetch('{{ url_for("detener_abecedario") }}', { method:'GET' }).catch(()=>{});
+      showOverlayMsg('Cámara detenida');
     }
 
-    function showOverlayMsg(msg) {
-      overlayText.textContent = msg;
-      overlay.style.display = 'inline-block';
-      setTimeout(() => overlay.style.display = 'none', 1200);
+    function startPolling(){
+      if(pollInterval) return;
+      actualizarEstado(); // primer golpe
+      pollInterval = setInterval(actualizarEstado, 800);
+    }
+    function stopPolling(){
+      if(pollInterval){ clearInterval(pollInterval); pollInterval=null; }
     }
 
-    function iniciarTemporizador() {
-      if (temporizadorIniciado) return;
-      temporizadorIniciado = true;
-      segundosRestantes = 30; // reinicia
-      document.getElementById("temporizadorContenedor").style.display = 'block';
-
-      intervaloTiempo = setInterval(() => {
-        segundosRestantes--;
-        const spanTiempo = document.getElementById("tiempoRestante");
-        if (spanTiempo) spanTiempo.textContent = segundosRestantes;
-
-        if (segundosRestantes <= 0) {
-          stopTimer();
-          hideElement('temporizadorContenedor');
-          showElement('botonesFinales');
-          // notifica backend por si aplica
-          fetch('{{ url_for("detener_abecedario") }}').catch(()=>{});
-        }
-      }, 1000);
-    }
-
-    function stopTimer() {
-      temporizadorIniciado = false;
-      if (intervaloTiempo) {
-        clearInterval(intervaloTiempo);
-        intervaloTiempo = null;
-      }
-    }
-
-    function hideElement(id) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
-    function showElement(id) { const el = document.getElementById(id); if (el) el.style.display = 'block'; }
-
-    function actualizarProgreso() {
-      if (!streamOn) return; // no preguntes si la cámara está apagada
+    function actualizarEstado(){
       fetch('{{ url_for("estado_letra") }}')
-        .then(res => res.json())
-        .then(data => {
-          const idx = data.idx ?? 0;
+        .then(r=>r.json())
+        .then(data=>{
+          const level      = data.level ?? 1;
+          const idx        = data.idx   ?? 0;
+          const total      = data.total ?? 0;
+          const current    = data.current ?? '';
+          const levelDone  = !!data.level_done;
+          const showRefs   = (data.show_refs !== false); // true en L1/L2
+          const waiting    = (data.waiting_ready === true);
+          const left       = (typeof data.left === 'number') ? data.left : null;
+          const score      = (typeof data.score === 'number') ? data.score : null;
 
-          // barra
-          const barra = document.getElementById('progresoBarra');
-          const porcentaje = Math.min(100, Math.floor((idx / totalLetras) * 100));
-          barra.style.width = porcentaje + '%';
-          barra.innerText = porcentaje + '%';
+          // Badge y progreso
+          setBadge(level);
+          spanTotal.textContent = total;
+          spanIdx.textContent   = Math.min(idx, total);
+          const pct = (total>0) ? Math.floor((idx/total)*100) : 0;
+          progBarra.style.width = pct + '%';
+          progBarra.textContent = pct + '%';
 
-          // contadores y nombre de letra
-          document.getElementById('contadorLetra').textContent = Math.min(idx, totalLetras);
-          if (idx < letras.length) {
-            const letraActual = letras[idx];
-            document.getElementById('nombreLetra').textContent = letraActual.toUpperCase();
-            const img = document.getElementById('imagenLetra');
-            img.src = `/static/imagenes_abecedario/${letraActual}.png`;
-            img.alt = `Letra ${letraActual.toUpperCase()}`;
+          // Letra actual + referencia lateral
+          if(idx < total && current){
+            spanNombre.textContent = current.toUpperCase();
+            if(showRefs && level !== 3){
+              panelRef.style.display = '';
+              const src = `/static/imagenes_abecedario/${current}.png?t=${Date.now()}`;
+              imgRef.src = src;
+              imgRef.alt = `Letra ${current.toUpperCase()}`;
+              imgRef.onerror = () => { imgRef.onerror=null; imgRef.src = PLACEHOLDER; };
+            }else{
+              panelRef.style.display = 'none';
+            }
+          }else{
+            spanNombre.textContent = '—';
+            if(level === 3 || levelDone){ panelRef.style.display = 'none'; }
           }
 
-          // iniciar temporizador cuando pase de 0
-          if (idx > 0 && !temporizadorIniciado) iniciarTemporizador();
+          // Botones de nivel y acciones finales
+          if(levelDone){
+            accionesFin.style.display = '';
+            if(level===1 || level===2){
+              btnNext.style.display = '';
+              formGuardar.style.display = '';       // permitir guardar manual en L1/L2
+              notaAuto.style.display = 'none';
+              // Si no hay score en L1/L2, guarda 100 por defecto al enviar
+              if(inputPuntaje && !inputPuntaje.value){ inputPuntaje.value = '100'; }
+            }else{
+              btnNext.style.display = 'none';
+              formGuardar.style.display = 'none';   // en LVL 3 se autoguarda
+              notaAuto.style.display = '';          // mostrar nota de autoguardado
+            }
+          }else{
+            accionesFin.style.display = 'none';
+            btnNext.style.display = 'none';
+            notaAuto.style.display = 'none';
+          }
 
-          // finalización
-          if (idx >= totalLetras) {
-            stopTimer();
-            showElement('botonesFinales');
-            hideElement('temporizadorContenedor');
+          // Difícil (examen)
+          if(level===3){
+            panelExamen.style.display = '';
+            btnReady.style.display = waiting ? '' : 'none';
+            if(left !== null){ spanTiempo.textContent = left.toFixed(1); }
+            if(score !== null){
+              spanPuntaje.textContent = score.toFixed(1);
+              // Carga puntaje en hidden por si decides guardar manualmente (o para auditoría)
+              if(inputPuntaje) inputPuntaje.value = String(Math.round(score));
+            }
+          }else{
+            panelExamen.style.display = 'none';
+            btnReady.style.display = 'none';
           }
         })
-        .catch(() => {
-          showOverlayMsg('Reconectando…');
-        });
+        .catch(()=>{ showOverlayMsg('Reconectando…', 800); });
     }
 
-    function startPolling() {
-      if (pollInterval) return;
-      pollInterval = setInterval(actualizarProgreso, 1000);
-    }
-    function stopPolling() {
-      if (pollInterval) {
-        clearInterval(pollInterval);
-        pollInterval = null;
+    // Acciones de nivel
+    document.getElementById('btnNextLevel').addEventListener('click', ()=>{
+      fetch('/abecedario/next_level', {method:'POST'})
+        .then(()=>{ showOverlayMsg('Cambiando de nivel…'); })
+        .catch(()=>{});
+    });
+
+    document.getElementById('btnReady').addEventListener('click', ()=>{
+      fetch('/abecedario/ready', {method:'POST'})
+        .then(()=>{ showOverlayMsg('¡Listo! Empieza el examen'); })
+        .catch(()=>{});
+    });
+
+    // Asegura que si envías el form sin score, vaya 100 por defecto (L1/L2)
+    document.getElementById('formGuardarManual').addEventListener('submit', (e)=>{
+      if(inputPuntaje && !inputPuntaje.value){
+        inputPuntaje.value = '100';
       }
-    }
+    });
 
-    // Eventos
-    window.addEventListener('load', () => {
-      // Overlay inicial pero SIN encender cámara
+    // Eventos cámara
+    document.getElementById('btnStart').addEventListener('click', startCamera);
+    document.getElementById('btnStop') .addEventListener('click', stopCamera);
+
+    window.addEventListener('load', ()=>{
       showOverlayMsg('Cámara apagada — presiona "Iniciar cámara"');
+      // placeholder inicial por si no hay estado aún
+      const ph = "{{ url_for('static', filename='imagenes_abecedario/a.png') }}";
+      imgRef.src = ph;
+      imgRef.onerror = () => { imgRef.onerror=null; imgRef.src = PLACEHOLDER; };
     });
-    window.addEventListener('beforeunload', () => {
-      // Por si el usuario cierra la pestaña con la cámara encendida
-      if (streamOn) stopCamera();
-    });
-
-    btnStart.addEventListener('click', startCamera);
-    btnStop.addEventListener('click', stopCamera);
+    window.addEventListener('beforeunload', ()=>{ if(streamOn) stopCamera(); });
   </script>
 </body>
 </html>
