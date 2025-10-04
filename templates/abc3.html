@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>ABC3 — práctica y examen</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{ --bg:#222; --fg:#fff; --accent:#28a745; --accent2:#0ea5e9; --warn:#fbbf24; --muted:#aaa; }
+    *{ box-sizing:border-box; }
+    body{ background:var(--bg); color:var(--fg); font-family:system-ui, Arial, sans-serif; margin:0; padding:24px; display:flex; justify-content:center; }
+    .wrap{ width:100%; max-width:980px; display:grid; gap:16px; grid-template-columns: 1fr; }
+    .card{ background:#2a2a2a; border-radius:12px; padding:16px; }
+    .title{ margin:0 0 8px; font-size:1.3rem; }
+    .actions{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .btn{ background:var(--accent); border:none; color:#fff; padding:10px 16px; border-radius:8px; cursor:pointer; }
+    .btn:hover{ filter:brightness(1.05); }
+    .btn.secondary{ background:#444; }
+    .btn.info{ background:var(--accent2); }
+    .btn.warn{ background:#c084fc; }
+    img{ width:100%; max-width:760px; border:4px solid #fff; border-radius:12px; background:#000; display:block; }
+    .row{ display:grid; grid-template-columns: 1fr; gap:16px; }
+    .grid2{ display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+    @media (max-width: 860px){ .grid2{ grid-template-columns:1fr; } }
+    .kv{ display:grid; grid-template-columns: 160px 1fr; gap:8px; color:#ddd; }
+    .kv b{ color:#fff; }
+    .status{ color:var(--warn); margin-top:8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+
+    <div class="card">
+      <h1 class="title">ABC3 — práctica y examen</h1>
+      <div class="actions">
+        <button class="btn" onclick="startStream()">▶️ Ver cámara</button>
+        <button class="btn secondary" onclick="stopStream()">⏹️ Detener</button>
+        <button class="btn info" onclick="nextLevel()">⤴️ Siguiente nivel</button>
+        <button id="btnReady" class="btn warn" onclick="readyLv3()" style="display:none;">¿Listo? (Nivel 3)</button>
+      </div>
+      <div style="margin-top:12px;">
+        <img id="feed" src="" alt="Stream ABC3">
+      </div>
+      <div class="status" id="st">Estado: …</div>
+    </div>
+
+    <div class="card">
+      <h2 class="title">Estado actual</h2>
+      <div class="grid2">
+        <div class="kv">
+          <div><b>Nivel:</b></div><div id="stLevel">—</div>
+          <div><b>Progreso:</b></div><div id="stProg">—</div>
+          <div><b>Letra/objetivo:</b></div><div id="stCurr">—</div>
+          <div><b>Tiempo restante:</b></div><div id="stLeft">—</div>
+          <div><b>Puntaje:</b></div><div id="stScore">—</div>
+        </div>
+        <div>
+          <p style="margin:0 0 6px; color:#bbb;">
+            Niveles:
+            <br>• <b>1 — Fácil</b>: orden fijo, con referencias.
+            <br>• <b>2 — Medio</b>: aleatorio, con referencias.
+            <br>• <b>3 — Difícil</b>: examen cronometrado, sin referencias. Pulsa <i>¿Listo?</i> para comenzar.
+          </p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+  let running = false, timer = null;
+
+  function startStream(){
+    if(running) return;
+    document.getElementById('feed').src = '/video_abc3?' + Date.now();
+    running = true;
+    document.getElementById('st').textContent = 'Estado: cámara encendida.';
+    poll();
+    timer = setInterval(poll, 800);
+  }
+  function stopStream(){
+    document.getElementById('feed').src = '';
+    running = false;
+    document.getElementById('st').textContent = 'Estado: cámara apagada.';
+    if(timer){ clearInterval(timer); timer = null; }
+  }
+
+  async function poll(){
+    try{
+      const r = await fetch('/estado_letra_abc3', {credentials:'same-origin'});
+      const st = await r.json();
+      document.getElementById('stLevel').textContent = st.level ?? '—';
+      document.getElementById('stProg').textContent  = `${st.idx||0}/${st.total||0}`;
+      document.getElementById('stCurr').textContent  = st.current ? st.current.toUpperCase() : '—';
+      document.getElementById('stLeft').textContent  = (st.left!=null) ? st.left.toFixed(1)+' s' : '—';
+      document.getElementById('stScore').textContent = (st.score!=null) ? Math.round(st.score) : '—';
+
+      const btn = document.getElementById('btnReady');
+      btn.style.display = (st.level==3 && st.waiting_ready) ? 'inline-block' : 'none';
+
+      if(st.level_done){
+        document.getElementById('st').textContent = 'Estado: nivel completado.';
+      }else{
+        document.getElementById('st').textContent = 'Estado: en curso…';
+      }
+    }catch(e){
+      // silenciar errores de polling
+    }
+  }
+
+  async function nextLevel(){
+    await fetch('/abc3/next_level', {method:'POST', credentials:'same-origin'});
+    // el cambio lo verás por el polling
+  }
+  async function readyLv3(){
+    await fetch('/abc3/ready', {method:'POST', credentials:'same-origin'});
+  }
+
+  // auto-arranque si vienes directo
+  startStream();
+  window.addEventListener('beforeunload', stopStream);
+</script>
+</body>
+</html>

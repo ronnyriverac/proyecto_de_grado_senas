@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Registros ABC2 — CRUD</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root { color-scheme: dark; }
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:0;padding:24px;background:#0b0e14;color:#e7e7e7}
+    h1{margin:0 0 16px}
+    .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:16px}
+    .btn{background:#1f8cff;border:none;color:#fff;padding:10px 14px;border-radius:10px;cursor:pointer;text-decoration:none;display:inline-block}
+    .btn.secondary{background:#2b2f3f}
+    .btn.danger{background:#b23b3b}
+    table{width:100%;border-collapse:collapse;background:#151821;border:1px solid #22273a;border-radius:12px;overflow:hidden}
+    th,td{padding:10px 12px;border-bottom:1px solid #22273a;text-align:left;font-size:14px}
+    thead th{background:#1a1f2e;font-weight:600}
+    tr:hover td{background:#131725}
+    .actions{display:flex;gap:8px}
+    .pill{display:inline-block;padding:2px 8px;border-radius:999px;background:#24304a;font-size:12px}
+  </style>
+</head>
+<body>
+
+  <h1>Registros ABC2 — CRUD <span class="pill">Rol: {{ rol_actual or '—' }}</span></h1>
+
+  <div class="toolbar">
+    <a href="{{ url_for('seleccion') }}" class="btn secondary">Volver</a>
+    {% if es_docente %}
+      <a href="{{ url_for('abc2.abc2_new') }}" class="btn">Agregar registro</a>
+    {% endif %}
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Nombre</th>
+        <th>Apellido</th>
+        <th>Puntaje</th>
+        <th>Fecha</th>
+        {% if es_docente %}<th>Acciones</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in registros %}
+      {% set rid      = r.id       if r.id       is defined else r["id"] %}
+      {% set nombre   = r.nombre   if r.nombre   is defined else r["nombre"] %}
+      {% set apellido = r.apellido if r.apellido is defined else r["apellido"] %}
+      {% set puntaje  = r.puntaje  if r.puntaje  is defined else r["puntaje"] %}
+      {% set fecha    = r.fecha    if r.fecha    is defined else r["fecha"] %}
+      <tr>
+        <td>{{ rid }}</td>
+        <td>{{ nombre }}</td>
+        <td>{{ apellido }}</td>
+        <td>{{ puntaje }}</td>
+        <td>{{ fecha }}</td>
+
+        {% if es_docente %}
+        <td class="actions">
+          <!-- EDITAR usa GET -->
+          <a class="btn secondary" href="{{ url_for('abc2.abc2_edit', rid=rid) }}">
+            Editar
+          </a>
+
+          <!-- ELIMINAR usa POST (tu ruta exige POST) -->
+          <form action="{{ url_for('abc2.abc2_delete', rid=rid) }}"
+                method="post" style="display:inline"
+                onsubmit="return confirm('¿Eliminar el registro #{{ rid }}?');">
+            <button type="submit" class="btn danger">Eliminar</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+      {% else %}
+      <tr><td colspan="6">No hay registros.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+</body>
+</html>

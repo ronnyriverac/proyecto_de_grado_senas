@@ -125,7 +125,7 @@
             </form>
 
             <!-- Guardado manual SOLO para LVL 1/2 (lleva hidden de puntaje por si decides calcularlo) -->
-            <form id="formGuardarManual" method="POST" action="{{ url_for('guardar_resultados_abecedario') }}" class="d-inline-block me-2 mb-2">
+            <form id="formGuardarManual" method="POST" action="{{ url_for('abecedario.guardar_resultados_abecedario') }}" class="d-inline-block me-2 mb-2">
               <!-- 👇 NUEVO: oculto para enviar el puntaje al backend -->
               <input type="hidden" name="puntaje" id="puntajeInput" value="">
               <button type="submit" id="btnGuardarManual" class="btn btn-success btn-lg">
@@ -264,7 +264,7 @@
     }
 
     function actualizarEstado(){
-      fetch('{{ url_for("estado_letra") }}')
+      fetch('{{ url_for("abecedario.estado_letra") }}')
         .then(r=>r.json())
         .then(data=>{
           const level      = data.level ?? 1;

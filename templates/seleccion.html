@@ -35,6 +35,10 @@
     /* NUEVOS estilos */
     .btn-saludos      { background: linear-gradient(135deg,#0dcaf0,#20c997); color:#fff; }
     .btn-salud        { background: linear-gradient(135deg,#ff7a59,#ff4d6d); color:#fff; } /* Salud */
+    /* NUEVO: ABC2 */
+    .btn-abc2         { background: linear-gradient(135deg,#845ef7,#22b8cf); color:#fff; }
+    /* NUEVO: ABC3 */
+    .btn-abc3         { background: linear-gradient(135deg,#f59f00,#e8590c); color:#fff; }
     .badge-role{
       background:rgba(255,255,255,.08);
       border:1px solid rgba(255,255,255,.12);
@@ -82,12 +86,23 @@
             <a href="{{ url_for('modulo_abecedario') }}" class="btn btn-modulo btn-abecedario">
               <i class="bi bi-alphabet me-2"></i> Abecedario
             </a>
+
+            <!-- NUEVO: ABC2 (solo visualización de lo entrenado en ABC2.csv) -->
+            <a href="{{ url_for('abc2.pagina_abc2') }}" class="btn btn-modulo btn-abc2">
+              <i class="bi bi-123 me-2"></i> ABC2 (solo visualización)
+            </a>
+
+            <!-- NUEVO: ABC3 (solo visualización de lo entrenado en ABC3.csv) -->
+            <a href="{{ url_for('abc3.pagina_abc3') }}" class="btn btn-modulo btn-abc3">
+              <i class="bi bi-123 me-2"></i> ABC3 (solo visualización)
+            </a>
+
             <!-- Saludos por sílabas -->
-            <a href="{{ url_for('pagina_saludos') }}" class="btn btn-modulo btn-saludos">
+            <a href="{{ url_for('saludos.pagina_saludos') }}" class="btn btn-modulo btn-saludos">
               <i class="bi bi-hand-index-thumb me-2"></i> Saludos (HO + LA → HOLA)
             </a>
             <!-- NUEVO: Salud (solo mostrar lo entrenado) -->
-            <a href="{{ url_for('pagina_salud') }}" class="btn btn-modulo btn-salud">
+            <a href="{{ url_for('salud.pagina_salud') }}" class="btn btn-modulo btn-salud">
               <i class="bi bi-heart-pulse me-2"></i> Salud (palabras entrenadas)
             </a>
           </div>
@@ -104,13 +119,13 @@
           <h2 class="fw-bold mb-3">📊 Tablas & CRUD</h2>
           <p class="text-secondary mb-4">Consulta y administra registros del módulo Abecedario.</p>
           <div class="d-grid gap-3">
-            <a href="{{ url_for('ver_registros_abecedario') }}" class="btn btn-modulo btn-abecedario">
+            <a href="{{ url_for('abecedario.ver_registros_abecedario') }}" class="btn btn-modulo btn-abecedario">
               <i class="bi bi-table me-2"></i> Registros — Abecedario (lectura)
             </a>
             <a href="{{ url_for('ver_resultados') }}" class="btn btn-modulo btn-resultados">
               <i class="bi bi-clipboard2-check me-2"></i> Registros — Completos (lectura)
             </a>
-            <a href="{{ url_for('ab_list') }}" class="btn btn-modulo btn-crud">
+            <a href="{{ url_for('abecedario.ab_list') }}" class="btn btn-modulo btn-crud">
               <i class="bi bi-wrench-adjustable-circle me-2"></i> Panel CRUD — Abecedario
             </a>
           </div>

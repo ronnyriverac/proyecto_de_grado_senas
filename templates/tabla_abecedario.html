@@ -166,13 +166,13 @@
                     data-distancia="{{ r.distancia if r.distancia is not none else '' }}"
                   {% endif %}
                   data-puntaje="{{ r.puntaje }}"
-                  data-edit-url="{{ url_for('ab_list_edit', rid=r.id) }}"
+                  data-edit-url="{{ url_for('abecedario.ab_edit', rid=r.id) }}"
                 >
                   <i class="bi bi-pencil-square"></i>
                 </button>
 
                 <!-- Botón ELIMINAR (form POST) -->
-                <form action="{{ url_for('ab_list_delete', rid=r.id) }}" method="post" style="display:inline">
+                <form action="{{ url_for('abecedario.ab_delete', rid=r.id) }}" method="post" style="display:inline">
                   <button class="btn btn-sm btn-danger" data-delete>
                     <i class="bi bi-trash3"></i>
                   </button>
@@ -195,7 +195,7 @@
   <!-- ============== MODAL NUEVO ============== -->
   <div class="modal fade" id="modalNuevo" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-      <form class="modal-content" method="post" action="{{ url_for('ab_list_new') }}">
+      <form class="modal-content" method="post" action="{{ url_for('abecedario.ab_new') }}">
         <div class="modal-header">
           <h5 class="modal-title">Nuevo registro (Abecedario)</h5>
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>

@@ -25,12 +25,12 @@
         data-distancia="{{ r.distancia if r.distancia is not none else '' }}"
       {% endif %}
       data-puntaje="{{ r.puntaje }}"
-      data-edit-url="{{ url_for('ab_list_edit', rid=r.id) }}"
+      data-edit-url="{{ url_for('abecedario.ab_edit', rid=r.id) }}"
     >
       <i class="bi bi-pencil-square"></i>
     </button>
 
-    <form action="{{ url_for('ab_list_delete', rid=r.id) }}" method="post" style="display:inline">
+    <form action="{{ url_for('abecedario.ab_delete', rid=r.id) }}" method="post" style="display:inline">
       <button class="btn btn-sm btn-danger" data-delete>
         <i class="bi bi-trash3"></i>
       </button>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>{{ 'Editar' if registro else 'Nuevo' }} — ABC2</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root { color-scheme: dark; }
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:0;padding:24px;background:#0b0e14;color:#e7e7e7}
+    h1{margin:0 0 16px}
+    form{display:grid;gap:12px;max-width:520px}
+    label{display:grid;gap:6px}
+    input{padding:10px 12px;border:1px solid #22273a;border-radius:10px;background:#151821;color:#e7e7e7}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .actions{display:flex;gap:10px;margin-top:8px}
+    .btn{background:#1f8cff;border:none;color:#fff;padding:10px 14px;border-radius:10px;cursor:pointer;text-decoration:none;display:inline-block}
+    .btn.secondary{background:#2b2f3f}
+  </style>
+</head>
+<body>
+
+  <h1>{{ 'Editar registro ABC2' if registro else 'Nuevo registro ABC2' }}</h1>
+
+  <form
+    action="{% if registro %}{{ url_for('abc2.abc2_edit', rid=(registro.id if registro.id is defined else registro['id'])) }}{% else %}{{ url_for('abc2.abc2_new') }}{% endif %}"
+    method="post">
+
+    <div class="row">
+      <label>
+        <span>Nombre</span>
+        <input name="nombre" required
+               value="{% if registro %}{{ registro.nombre if registro.nombre is defined else registro['nombre'] }}{% endif %}">
+      </label>
+      <label>
+        <span>Apellido</span>
+        <input name="apellido" required
+               value="{% if registro %}{{ registro.apellido if registro.apellido is defined else registro['apellido'] }}{% endif %}">
+      </label>
+    </div>
+
+    <label>
+      <span>Puntaje</span>
+      <input name="puntaje" type="number" min="0" max="100" step="1" required
+             value="{% if registro %}{{ registro.puntaje if registro.puntaje is defined else registro['puntaje'] }}{% else %}0{% endif %}">
+    </label>
+
+    <div class="actions">
+      <button type="submit" class="btn">Guardar</button>
+      <a href="{{ url_for('ab_list') }}" class="btn secondary">Cancelar</a>
+    </div>
+  </form>
+
+</body>
+</html>

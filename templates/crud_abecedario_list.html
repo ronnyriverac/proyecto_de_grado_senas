@@ -99,10 +99,10 @@
               </td>
               <td>
                 <div class="d-flex gap-2">
-                  <a class="btn btn-sm btn-outline-info" href="{{ url_for('ab_list_edit', rid=r.id) }}">
+                  <a class="btn btn-sm btn-outline-info" href="{{ url_for('abecedario.ab_edit', rid=r.id) }}">
                     <i class="bi bi-pencil-square"></i>
                   </a>
-                  <form method="post" action="{{ url_for('ab_list_delete', rid=r.id) }}"
+                  <form method="post" action="{{ url_for('abecedario.ab_delete', rid=r.id) }}"
                         onsubmit="return confirm('¿Eliminar registro #{{ r.id }}?');">
                     <button class="btn btn-sm btn-outline-danger" type="submit">
                       <i class="bi bi-trash"></i>

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>ABC2 — Solo visualización</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:0;padding:24px;background:#0b0e14;color:#e7e7e7}
+    h1{margin:0 0 12px}
+    .card{background:#151821;border:1px solid #22273a;border-radius:16px;padding:16px;max-width:800px}
+    .btn{background:#1f8cff;border:none;color:#fff;padding:10px 14px;border-radius:10px;cursor:pointer}
+    .btn.secondary{background:#2b2f3f}
+    .btn.ghost{background:transparent;border:1px solid #2b2f3f}
+    img{max-width:100%;border-radius:12px;border:1px solid #22273a}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+    small{color:#9aa4b2}
+    .muted{color:#9aa4b2}
+    .final-actions{display:none;margin-top:14px;padding:12px;border:1px dashed #2b2f3f;border-radius:12px;background:#10131a}
+    .final-actions .title{font-weight:600;margin-bottom:6px}
+    .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    #saveBox{display:none;margin-top:8px}
+    #saveStatus{margin-right:8px}
+  </style>
+</head>
+<body>
+  <h1>ABC2 — Solo visualización</h1>
+  <div class="card">
+    <img id="stream" src="/video_abc2" alt="stream ABC2">
+    <div class="grid">
+      <div><b>Nivel:</b> <span id="nivel">—</span></div>
+      <div><b>Progreso:</b> <span id="prog">—</span></div>
+      <div><b>Objetivo:</b> <span id="current">—</span></div>
+      <div><b>Tiempo (L3):</b> <span id="left">—</span></div>
+      <div><b>Puntaje (L3):</b> <span id="score">—</span></div>
+      <div><b>Refs visibles:</b> <span id="refs">—</span></div>
+    </div>
+
+    <div class="row">
+      <button class="btn" id="next">Siguiente nivel</button>
+      <button class="btn secondary" id="ready">¿Listo? (Nivel 3)</button>
+    </div>
+
+    <!-- Acciones al terminar el Nivel 3 -->
+    <div id="finalActions" class="final-actions">
+      <div class="title">Examen finalizado (Nivel 3)</div>
+      <div class="muted">Puntaje final: <b><span id="scoreFinal">—</span></b></div>
+
+      <div id="saveBox" class="muted">
+        <span id="saveStatus">Guardando automáticamente…</span>
+        <button class="btn ghost" id="retrySave" style="display:none">Reintentar guardado</button>
+      </div>
+
+      <div class="row">
+        <button class="btn" id="verCrud">Ver registros ABC2</button>
+        <button class="btn ghost" id="reiniciar">Volver a Nivel 1</button>
+      </div>
+      <small class="muted">Los resultados se guardan en <code>registros_abc2</code>.</small>
+    </div>
+
+    <small>Usa únicamente las clases con muestras en <code>ABC2.csv</code>. El modelo preferido es <code>ABC2_model/ABC2.tflite</code>.</small>
+  </div>
+
+<script>
+let ultimoEstado = null;
+let savedOnce = false;
+let tryingSave = false;
+
+function setSaveUI(text, showRetry){
+  const box = document.getElementById('saveBox');
+  const st  = document.getElementById('saveStatus');
+  const btn = document.getElementById('retrySave');
+  box.style.display = 'block';
+  st.textContent = text;
+  btn.style.display = showRetry ? 'inline-block' : 'none';
+}
+
+async function saveScoreIfNeeded(){
+  if(!ultimoEstado) return;
+  const fin = !!ultimoEstado.level_done && Number(ultimoEstado.level) === 3;
+  const hasScore = ultimoEstado.score != null && !Number.isNaN(Number(ultimoEstado.score));
+  if(!fin || !hasScore || savedOnce || tryingSave) return;
+
+  tryingSave = true;
+  const scoreInt = Math.round(Number(ultimoEstado.score));
+  setSaveUI('Guardando resultados…', false);
+
+  try{
+    const r = await fetch('/abc2/guardar', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      credentials:'same-origin',
+      body: JSON.stringify({ score: scoreInt })
+    });
+    if(r.ok){
+      savedOnce = true;
+      setSaveUI('Guardado ✓', false);
+    }else{
+      const txt = await r.text();
+      setSaveUI('No se pudo guardar: ' + (txt || r.status), true);
+      tryingSave = false; // permitir reintentar
+    }
+  }catch(e){
+    setSaveUI('Error de red al guardar', true);
+    tryingSave = false;
+  }
+}
+
+async function fetchEstado(){
+  try{
+    const r = await fetch('/estado_letra_abc2', {credentials:'same-origin'});
+    const j = await r.json();
+    ultimoEstado = j;
+
+    const num = (k)=> j[k]==null? '—' : j[k];
+    document.getElementById('nivel').textContent = num('level');
+    document.getElementById('prog').textContent  = (j.idx||0)+' / '+(j.total||0);
+    document.getElementById('current').textContent = j.current? String(j.current).toUpperCase() : '—';
+    document.getElementById('left').textContent  = (j.left!=null? Number(j.left).toFixed(1)+' s':'—');
+    document.getElementById('score').textContent = (j.score!=null? Math.round(j.score):'—');
+    document.getElementById('refs').textContent  = j.show_refs? 'Sí':'No';
+
+    // Mostrar/ocultar acciones finales (solo cuando se termina el Nivel 3)
+    const fin = !!j.level_done && Number(j.level)===3;
+    const box = document.getElementById('finalActions');
+    if (fin){
+      box.style.display = 'block';
+      document.getElementById('scoreFinal').textContent = (j.score!=null? Math.round(j.score):'—');
+      // Intentar guardar automáticamente (una sola vez)
+      saveScoreIfNeeded();
+    }else{
+      box.style.display = 'none';
+    }
+  }catch(e){
+    // Silencioso
+  }
+}
+
+setInterval(fetchEstado, 600);
+fetchEstado();
+
+document.getElementById('next').onclick = async ()=>{
+  await fetch('/abc2/next_level',{method:'POST', credentials:'same-origin'});
+};
+document.getElementById('ready').onclick = async ()=>{
+  await fetch('/abc2/ready',{method:'POST', credentials:'same-origin'});
+};
+
+// Ver CRUD
+document.getElementById('verCrud').onclick = ()=>{
+  window.location.href = '/abc2/list';
+};
+
+// Reiniciar (volver a nivel 1 en bucle)
+document.getElementById('reiniciar').onclick = async ()=>{
+  // El servidor cicla 1→2→3→1, así que tres pulsos garantizan volver a 1:
+  await fetch('/abc2/next_level',{method:'POST', credentials:'same-origin'});
+  await fetch('/abc2/next_level',{method:'POST', credentials:'same-origin'});
+  await fetch('/abc2/next_level',{method:'POST', credentials:'same-origin'});
+  savedOnce = false;
+  tryingSave = false;
+  setTimeout(fetchEstado, 300);
+};
+
+// Reintentar guardado manualmente si falló
+document.getElementById('retrySave').onclick = ()=>{
+  tryingSave = false;
+  savedOnce = false;
+  saveScoreIfNeeded();
+};
+</script>
+</body>
+</html>

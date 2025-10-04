@@ -52,9 +52,9 @@
       <div id="error" class="error"></div>
     </div>
 
-    <!-- ====== PANEL ETIQUETAS ESTÁTICAS (DEFAULT) ====== -->
+    <!-- ====== PANEL ETIQUETAS ESTÁTICAS (DEFAULT / ABC1) ====== -->
     <div class="card">
-      <h2 class="title">1) Crear o seleccionar etiqueta — Estáticas (dataset principal)</h2>
+      <h2 class="title">1) Crear o seleccionar etiqueta — Estáticas (ABC1 / default)</h2>
       <div class="grid2">
         <div>
           <label for="labelName">Nombre de la nueva seña (estática)</label>
@@ -67,14 +67,16 @@
           <label for="labelSelect">Selecciona etiqueta existente (estáticas)</label>
           <select id="labelSelect" class="input"></select>
           <div class="actions" style="margin-top:8px;">
-            <button class="btn" onclick="captureTap()">📸 Capturar muestra en <code>keypoint.csv</code></button>
+            <button class="btn" onclick="captureTap()">📸 Capturar muestra en <code>ABC1_model/keypoint.csv</code></button>
             <button class="btn" onclick="captureBurstMain()">🚀 Captura automática (5s → 50)</button>
           </div>
         </div>
       </div>
       <p class="subtle" style="margin-top:8px;">
         Flujo estático principal: crea/selecciona una etiqueta y pulsa “Capturar muestra” para guardar UNA fila en
-        <code>model/keypoint_classifier/keypoint.csv</code>. Con <b>captura automática</b> se inicia una cuenta regresiva de 5 s y luego se guardan 50 muestras (~10 Hz) automáticamente.
+        <code>model/keypoint_classifier/ABC1_model/keypoint.csv</code>. Con <b>captura automática</b> se inicia una cuenta
+        regresiva de 5 s y luego se guardan 50 muestras (~10 Hz) automáticamente. Las etiquetas están en
+        <code>model/keypoint_classifier/ABC1_model/keypoint_classifier_label.csv</code>.
       </p>
     </div>
 
@@ -86,7 +88,7 @@
           <label for="s_labelName">Nueva etiqueta (saludos)</label>
           <input id="s_labelName" class="input" placeholder="Ej: hola, gracias">
           <div class="actions" style="margin-top:8px;">
-            <button class="btn" onclick="addLabelGroup('saludos','s_labelName','s_labelSelect')">➕ Agregar a <code>saludos_label.csv</code></button>
+            <button class="btn" onclick="addLabelGroup('saludos','s_labelName','s_labelSelect')">➕ Agregar a <code>modelo_saludos/saludos_label.csv</code></button>
             <button class="btn info" onclick="reloadGroupLabels('saludos','s_labelSelect')">Recargar etiquetas (saludos)</button>
           </div>
         </div>
@@ -94,99 +96,100 @@
           <label for="s_labelSelect">Selecciona etiqueta (saludos)</label>
           <select id="s_labelSelect" class="input"></select>
           <div class="actions" style="margin-top:8px;">
-            <button class="btn" onclick="captureTapGroup('saludos','s_labelSelect')">📸 Capturar en <code>saludos.csv</code></button>
+            <button class="btn" onclick="captureTapGroup('saludos','s_labelSelect')">📸 Capturar en <code>modelo_saludos/saludos.csv</code></button>
             <button class="btn" onclick="captureBurstSaludos()">🚀 Captura automática (5s → 50)</button>
           </div>
         </div>
       </div>
       <p class="subtle" style="margin-top:8px;">
         Este panel guarda <b>solo</b> en los archivos del grupo Saludos:
-        <br>• Etiquetas: <code>model/keypoint_classifier/saludos_label.csv</code>
-        <br>• Muestras: <code>model/keypoint_classifier/saludos.csv</code>
+        <br>• Etiquetas: <code>model/keypoint_classifier/modelo_saludos/saludos_label.csv</code>
+        <br>• Muestras: <code>model/keypoint_classifier/modelo_saludos/saludos.csv</code>
       </p>
     </div>
 
-    <!-- ====== PANEL ETIQUETAS ESTÁTICAS — GRUPO: SALUD ====== -->
+    <!-- ====== PANEL ETIQUETAS ESTÁTICAS — GRUPO: SALUD (ACTUALIZADO A SALUD_model) ====== -->
     <div class="card">
-      <h2 class="title">1c) Estáticas — Grupo: <b>Salud</b></h2>
+      <h2 class="title">1c) Estáticas — Grupo: <b>SALUD_model</b></h2>
       <div class="grid2">
         <div>
-          <label for="sa_labelName">Nueva etiqueta (salud)</label>
+          <label for="sa_labelName">Nueva etiqueta (SALUD_model)</label>
           <input id="sa_labelName" class="input" placeholder="Ej: fiebre, tos">
           <div class="actions" style="margin-top:8px;">
-            <button class="btn" onclick="addLabelGroup('salud','sa_labelName','sa_labelSelect')">➕ Agregar a <code>salud_label.csv</code></button>
-            <button class="btn info" onclick="reloadGroupLabels('salud','sa_labelSelect')">Recargar etiquetas (salud)</button>
+            <button class="btn" onclick="addLabelGroup('salud','sa_labelName','sa_labelSelect')">➕ Agregar a <code>SALUD_model/salud_label.csv</code></button>
+            <button class="btn info" onclick="reloadGroupLabels('salud','sa_labelSelect')">Recargar etiquetas (SALUD_model)</button>
           </div>
         </div>
         <div>
-          <label for="sa_labelSelect">Selecciona etiqueta (salud)</label>
+          <label for="sa_labelSelect">Selecciona etiqueta (SALUD_model)</label>
           <select id="sa_labelSelect" class="input"></select>
           <div class="actions" style="margin-top:8px;">
-            <button class="btn" onclick="captureTapGroup('salud','sa_labelSelect')">📸 Capturar en <code>salud.csv</code></button>
+            <button class="btn" onclick="captureTapGroup('salud','sa_labelSelect')">📸 Capturar en <code>SALUD_model/salud.csv</code></button>
             <button class="btn" onclick="captureBurstSalud()">🚀 Captura automática (5s → 50)</button>
           </div>
         </div>
       </div>
       <p class="subtle" style="margin-top:8px;">
-        Este panel guarda en los archivos del grupo Salud:
-        <br>• Etiquetas: <code>model/keypoint_classifier/salud_label.csv</code>
-        <br>• Muestras: <code>model/keypoint_classifier/salud.csv</code>
+        Archivos del grupo <b>SALUD_model</b> (exactamente como en tu carpeta):
+        <br>• Etiquetas: <code>model/keypoint_classifier/SALUD_model/salud_label.csv</code>
+        <br>• Muestras: <code>model/keypoint_classifier/SALUD_model/salud.csv</code>
+        <br>• Modelos (opcional para previsualizar): <code>salud.hdf5</code>, <code>salud.keras</code>, <code>salud.tflite</code>
       </p>
     </div>
 
-    <!-- ====== PANEL ETIQUETAS ESTÁTICAS — GRUPO: LETRAS_SIN_MOV (NUEVO) ====== -->
+    <!-- ====== PANEL ETIQUETAS ESTÁTICAS — GRUPO: ABC2 ====== -->
     <div class="card">
-      <h2 class="title">1d) Estáticas — Grupo: <b>Letras sin movimiento</b></h2>
+      <h2 class="title">1d) Estáticas — Grupo: <b>ABC2</b></h2>
       <div class="grid2">
         <div>
-          <label for="lsm_labelName">Nueva etiqueta (letras_sin_mov)</label>
-          <input id="lsm_labelName" class="input" placeholder="Ej: a, b, c, ñ…">
+          <label for="abc2_labelName">Nueva etiqueta (ABC2)</label>
+          <input id="abc2_labelName" class="input" placeholder="Ej: jo, ta, ...">
           <div class="actions" style="margin-top:8px;">
-            <button class="btn" onclick="addLabelGroup('letras_sin_mov','lsm_labelName','lsm_labelSelect')">➕ Agregar a <code>letras_sin_mov_label.csv</code></button>
-            <button class="btn info" onclick="reloadGroupLabels('letras_sin_mov','lsm_labelSelect')">Recargar etiquetas (letras_sin_mov)</button>
+            <button class="btn" onclick="addLabelGroup('abc2','abc2_labelName','abc2_labelSelect')">➕ Agregar a <code>ABC2_model/ABC2_label.csv</code></button>
+            <button class="btn info" onclick="reloadGroupLabels('abc2','abc2_labelSelect')">Recargar etiquetas (ABC2)</button>
           </div>
         </div>
         <div>
-          <label for="lsm_labelSelect">Selecciona etiqueta (letras_sin_mov)</label>
-          <select id="lsm_labelSelect" class="input"></select>
+          <label for="abc2_labelSelect">Selecciona etiqueta (ABC2)</label>
+          <select id="abc2_labelSelect" class="input"></select>
           <div class="actions" style="margin-top:8px;">
-            <button class="btn" onclick="captureTapGroup('letras_sin_mov','lsm_labelSelect')">📸 Capturar en <code>letras_sin_mov.csv</code></button>
-            <button class="btn" onclick="captureBurstLetrasSinMov()">🚀 Captura automática (5s → 50)</button>
+            <button class="btn" onclick="captureTapGroup('abc2','abc2_labelSelect')">📸 Capturar en <code>ABC2_model/ABC2.csv</code></button>
+            <button class="btn" onclick="captureBurstAbc2()">🚀 Captura automática (5s → 50)</button>
           </div>
         </div>
       </div>
       <p class="subtle" style="margin-top:8px;">
-        Archivos del grupo <b>letras_sin_mov</b>:
-        <br>• Etiquetas: <code>model/keypoint_classifier/letras_sin_mov_label.csv</code>
-        <br>• Muestras: <code>model/keypoint_classifier/letras_sin_mov.csv</code>
+        Archivos del grupo <b>ABC2</b>:
+        <br>• Etiquetas: <code>model/keypoint_classifier/ABC2_model/ABC2_label.csv</code>
+        <br>• Muestras: <code>model/keypoint_classifier/ABC2_model/ABC2.csv</code>
       </p>
     </div>
 
-    <!-- ====== PANEL ETIQUETAS ESTÁTICAS — GRUPO: LETRAS1 (NUEVO) ====== -->
+    <!-- ====== PANEL ETIQUETAS ESTÁTICAS — GRUPO: ABC3 ====== -->
     <div class="card">
-      <h2 class="title">1e) Estáticas — Grupo: <b>Letras 1</b></h2>
+      <h2 class="title">1e) Estáticas — Grupo: <b>ABC3</b></h2>
       <div class="grid2">
         <div>
-          <label for="l1_labelName">Nueva etiqueta (letras1)</label>
-          <input id="l1_labelName" class="input" placeholder="Ej: a, b, c, ñ…">
+          <label for="abc3_labelName">Nueva etiqueta (ABC3)</label>
+          <input id="abc3_labelName" class="input" placeholder="Ej: gestoX, gestoY, ...">
           <div class="actions" style="margin-top:8px;">
-            <button class="btn" onclick="addLabelGroup('letras1','l1_labelName','l1_labelSelect')">➕ Agregar a <code>letras1_label.csv</code></button>
-            <button class="btn info" onclick="reloadGroupLabels('letras1','l1_labelSelect')">Recargar etiquetas (letras1)</button>
+            <button class="btn" onclick="addLabelGroup('abc3','abc3_labelName','abc3_labelSelect')">➕ Agregar a <code>ABC3_model/ABC3_label.csv</code></button>
+            <button class="btn info" onclick="reloadGroupLabels('abc3','abc3_labelSelect')">Recargar etiquetas (ABC3)</button>
           </div>
         </div>
         <div>
-          <label for="l1_labelSelect">Selecciona etiqueta (letras1)</label>
-          <select id="l1_labelSelect" class="input"></select>
+          <label for="abc3_labelSelect">Selecciona etiqueta (ABC3)</label>
+          <select id="abc3_labelSelect" class="input"></select>
           <div class="actions" style="margin-top:8px;">
-            <button class="btn" onclick="captureTapGroup('letras1','l1_labelSelect')">📸 Capturar en <code>letras1.csv</code></button>
-            <button class="btn" onclick="captureBurstLetras1()">🚀 Captura automática (5s → 50)</button>
+            <button class="btn" onclick="captureTapGroup('abc3','abc3_labelSelect')">📸 Capturar en <code>ABC3_model/ABC3.csv</code></button>
+            <button class="btn" onclick="captureBurstAbc3()">🚀 Captura automática (5s → 50)</button>
           </div>
         </div>
       </div>
       <p class="subtle" style="margin-top:8px;">
-        Archivos del grupo <b>letras1</b>:
-        <br>• Etiquetas: <code>model/keypoint_classifier/letras1_label.csv</code>
-        <br>• Muestras: <code>model/keypoint_classifier/letras1.csv</code>
+        Archivos del grupo <b>ABC3</b>:
+        <br>• Etiquetas: <code>model/keypoint_classifier/ABC3_model/ABC3_label.csv</code>
+        <br>• Muestras: <code>model/keypoint_classifier/ABC3_model/ABC3.csv</code>
       </p>
     </div>
 
@@ -332,7 +335,7 @@
       try{
         const res = await fetch(`/capture_once/${labelIdx}`, {method:'POST', credentials:'same-origin'});
         if(res.status === 204){
-          setStatus('status', `Estado: Captura programada (estáticas → keypoint.csv).`);
+          setStatus('status', `Estado: Captura programada (estáticas → ABC1_model/keypoint.csv).`);
         }else{
           const txt = await res.text();
           setErr('error','No se pudo capturar: ' + txt);
@@ -362,7 +365,7 @@
           body: JSON.stringify(payload)
         });
         if(res.status === 204){
-          setStatus('status', `Estado: Auto-captura (principal) programada — empieza en 5s.`);
+          setStatus('status', `Estado: Auto-captura (ABC1) programada — empieza en 5s.`);
           if(!cameraOn) startCam();
         }else{
           const txt = await res.text();
@@ -459,36 +462,47 @@
       const payload = { label: labelIdx, delay_seconds: 5, count: 50, interval_ms: 100, target: 'salud' };
       try{
         const res = await fetch('/capture_burst', { method: 'POST', headers: {'Content-Type':'application/json'}, credentials: 'same-origin', body: JSON.stringify(payload) });
-        if(res.status === 204){ setStatus('status', `Estado: Auto-captura (salud) programada — empieza en 5s.`); if(!cameraOn) startCam(); }
-        else{ const txt = await res.text(); setErr('error','No se pudo iniciar auto-captura (salud): ' + txt); }
-      }catch(e){ setErr('error','Error de red al iniciar auto-captura (salud).'); }
+        if(res.status === 204){ setStatus('status', `Estado: Auto-captura (SALUD_model) programada — empieza en 5s.`); if(!cameraOn) startCam(); }
+        else{ const txt = await res.text(); setErr('error','No se pudo iniciar auto-captura (SALUD_model): ' + txt); }
+      }catch(e){ setErr('error','Error de red al iniciar auto-captura (SALUD_model).'); }
     }
 
-    // NUEVOS: AUTO-CAPTURA PARA LETRAS_SIN_MOV y LETRAS1
-    async function captureBurstLetrasSinMov(){
+    async function captureBurstAbc2(){
       setErr('error','');
-      const sel = document.getElementById('lsm_labelSelect');
-      if(!sel.value){ setErr('error','Selecciona una etiqueta (letras_sin_mov).'); return; }
+      const sel = document.getElementById('abc2_labelSelect');
+      if(!sel.value){ setErr('error','Selecciona una etiqueta (ABC2).'); return; }
       const labelIdx = parseInt(sel.value, 10);
-      const payload = { label: labelIdx, delay_seconds: 5, count: 50, interval_ms: 100, target: 'letras_sin_mov' };
+      const payload = { label: labelIdx, delay_seconds: 5, count: 50, interval_ms: 100, target: 'abc2' };
       try{
         const res = await fetch('/capture_burst', { method: 'POST', headers: {'Content-Type':'application/json'}, credentials: 'same-origin', body: JSON.stringify(payload) });
-        if(res.status === 204){ setStatus('status', `Estado: Auto-captura (letras_sin_mov) programada — empieza en 5s.`); if(!cameraOn) startCam(); }
-        else{ const txt = await res.text(); setErr('error','No se pudo iniciar auto-captura (letras_sin_mov): ' + txt); }
-      }catch(e){ setErr('error','Error de red al iniciar auto-captura (letras_sin_mov).'); }
+        if(res.status === 204){ setStatus('status', `Estado: Auto-captura (ABC2) programada — empieza en 5s.`); if(!cameraOn) startCam(); }
+        else{ const txt = await res.text(); setErr('error','No se pudo iniciar auto-captura (ABC2): ' + txt); }
+      }catch(e){ setErr('error','Error de red al iniciar auto-captura (ABC2).'); }
     }
 
-    async function captureBurstLetras1(){
+    async function captureBurstAbc3(){
       setErr('error','');
-      const sel = document.getElementById('l1_labelSelect');
-      if(!sel.value){ setErr('error','Selecciona una etiqueta (letras1).'); return; }
+      const sel = document.getElementById('abc3_labelSelect');
+      if(!sel.value){ setErr('error','Selecciona una etiqueta (ABC3).'); return; }
       const labelIdx = parseInt(sel.value, 10);
-      const payload = { label: labelIdx, delay_seconds: 5, count: 50, interval_ms: 100, target: 'letras1' };
+      const payload = { label: labelIdx, delay_seconds: 5, count: 50, interval_ms: 100, target: 'abc3' };
       try{
-        const res = await fetch('/capture_burst', { method: 'POST', headers: {'Content-Type':'application/json'}, credentials: 'same-origin', body: JSON.stringify(payload) });
-        if(res.status === 204){ setStatus('status', `Estado: Auto-captura (letras1) programada — empieza en 5s.`); if(!cameraOn) startCam(); }
-        else{ const txt = await res.text(); setErr('error','No se pudo iniciar auto-captura (letras1): ' + txt); }
-      }catch(e){ setErr('error','Error de red al iniciar auto-captura (letras1).'); }
+        const res = await fetch('/capture_burst', {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          credentials: 'same-origin',
+          body: JSON.stringify(payload)
+        });
+        if(res.status === 204){
+          setStatus('status', `Estado: Auto-captura (ABC3) programada — empieza en 5s.`);
+          if(!cameraOn) startCam();
+        }else{
+          const txt = await res.text();
+          setErr('error','No se pudo iniciar auto-captura (ABC3): ' + txt);
+        }
+      }catch(e){
+        setErr('error','Error de red al iniciar auto-captura (ABC3).');
+      }
     }
 
     // ======== MOVIMIENTO (21 LANDMARKS) ========
@@ -581,11 +595,11 @@
     }
 
     // ======== CARGA INICIAL ========
-    reloadLabels();                               // default
+    reloadLabels();                               // default (ABC1)
     reloadGroupLabels('saludos','s_labelSelect'); // grupo saludos
-    reloadGroupLabels('salud','sa_labelSelect');  // grupo salud
-    reloadGroupLabels('letras_sin_mov','lsm_labelSelect'); // nuevo grupo letras sin movimiento
-    reloadGroupLabels('letras1','l1_labelSelect');          // nuevo grupo letras1
+    reloadGroupLabels('salud','sa_labelSelect');  // SALUD_model
+    reloadGroupLabels('abc2','abc2_labelSelect'); // ABC2
+    reloadGroupLabels('abc3','abc3_labelSelect'); // ABC3
     reloadPhLabels();                             // movimiento
 
     window.addEventListener('beforeunload', ()=>{ stopCam(); stopMotionCam(); });
