@@ -506,7 +506,11 @@ def estado_letra_abc2():
         "left": None, "score": None
     }
     st = dict(default); st.update(abc2_state or {})
+    # ← NUEVO: base pública para refs
+    base_refs = url_for('static', filename='imagenes_abc2/')
+    st["refs_base"] = base_refs[:-1] if base_refs.endswith('/') else base_refs
     return jsonify(st)
+
 
 # ---------- CRUD ABC2 ----------
 @abc2_bp.route('/abc2/list')
@@ -607,3 +611,73 @@ def abc2_guardar():
         return ('', 204)
     except Exception as e:
         return (f"No se pudo guardar: {e}", 500)
+
+# ====== EXPORTAR ABC2 A EXCEL ======
+from io import BytesIO
+
+@abc2_bp.route('/abc2/export/xlsx')
+@login_required_abc2
+@role_required_abc2('docente')  # cambia roles si quieres que alumnos también exporten
+def abc2_export_xlsx():
+    # 1) Traer datos
+    conn = get_connection()
+    with conn.cursor() as c:
+        c.execute("""
+            SELECT id, nombre, apellido, puntaje, fecha
+            FROM registros_abc2
+            ORDER BY fecha DESC
+        """)
+        rows = c.fetchall()
+
+    # 2) Intentar Excel; si falla, CSV
+    cols = ['ID', 'Nombre', 'Apellido', 'Puntaje', 'Fecha']
+    try:
+        import openpyxl
+        from openpyxl.utils import get_column_letter
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Registros ABC2"
+
+        # Encabezados
+        ws.append(cols)
+
+        # Filas
+        for r in rows or []:
+            ws.append([
+                r.get('id'),
+                r.get('nombre'),
+                r.get('apellido'),
+                r.get('puntaje'),
+                r.get('fecha'),   # openpyxl soporta datetime; si es str, también ok
+            ])
+
+        # Ancho de columnas
+        for i, h in enumerate(cols, 1):
+            ws.column_dimensions[get_column_letter(i)].width = max(12, len(h) + 2)
+
+        # Entregar archivo
+        bio = BytesIO()
+        wb.save(bio)
+        bio.seek(0)
+        filename = f"ABC2_registros_{time.strftime('%Y%m%d_%H%M%S')}.xlsx"
+        return Response(
+            bio.getvalue(),
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            headers={'Content-Disposition': f'attachment; filename={filename}'}
+        )
+    except Exception:
+        # Fallback CSV con BOM (Excel lo abre bien)
+        import io, csv
+        sio = io.StringIO()
+        w = csv.writer(sio)
+        w.writerow(cols)
+        for r in rows or []:
+            w.writerow([r.get('id'), r.get('nombre'), r.get('apellido'), r.get('puntaje'), r.get('fecha')])
+        data = sio.getvalue().encode('utf-8-sig')
+        filename = f"ABC2_registros_{time.strftime('%Y%m%d_%H%M%S')}.csv"
+        return Response(
+            data,
+            mimetype='text/csv; charset=utf-8',
+            headers={'Content-Disposition': f'attachment; filename={filename}'}
+        )

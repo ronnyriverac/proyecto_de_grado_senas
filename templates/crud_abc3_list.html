@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>ABC3 – Registros</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; padding:20px;}
+    table{border-collapse:collapse; width:100%;}
+    th,td{border:1px solid #e5e7eb; padding:10px; text-align:left;}
+    th{background:#f3f4f6;}
+    .actions a, .actions form button{margin-right:6px;}
+    .btn{display:inline-block; padding:8px 12px; border-radius:8px; text-decoration:none; border:1px solid #d1d5db;}
+    .btn-primary{background:#111827; color:#fff; border-color:#111827;}
+    .btn-danger{background:#b91c1c; color:#fff; border-color:#b91c1c;}
+    .header{display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;}
+  </style>
+</head>
+<body>
+<div class="header">
+  <h1>Registros ABC3</h1>
+  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+    <a class="btn" href="{{ url_for('abc3.pagina_abc3') }}">Volver a ABC3</a>
+
+    {% if 'usuario' in session and (session['usuario'].get('rol','').lower() == 'docente') %}
+      <a class="btn btn-primary" href="{{ url_for('abc3.abc3_new') }}">+ Nuevo</a>
+
+      <!-- Filtros + Export -->
+      <form action="/abc3/export.csv" method="get" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+        <label style="font-size:12px; color:#555">Desde
+          <input type="date" name="desde" style="padding:6px; border-radius:6px; border:1px solid #d1d5db;">
+        </label>
+        <label style="font-size:12px; color:#555">Hasta
+          <input type="date" name="hasta" style="padding:6px; border-radius:6px; border:1px solid #d1d5db;">
+        </label>
+        <label style="font-size:12px; color:#555">Min
+          <input type="number" name="min" min="0" max="100" style="width:80px; padding:6px; border-radius:6px; border:1px solid #d1d5db;">
+        </label>
+        <label style="font-size:12px; color:#555">Max
+          <input type="number" name="max" min="0" max="100" style="width:80px; padding:6px; border-radius:6px; border:1px solid #d1d5db;">
+        </label>
+
+        <button class="btn" type="submit" title="Descargar CSV">⬇️ Exportar CSV</button>
+        <button class="btn" type="submit" title="Descargar Excel"
+                formaction="/abc3/export.xlsx">🧾 Exportar Excel</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Nombre</th>
+        <th>Apellido</th>
+        <th>Puntaje</th>
+        <th>Fecha</th>
+        {% if 'usuario' in session and (session['usuario'].get('rol','').lower() == 'docente') %}
+        <th>Acciones</th>
+        {% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in registros %}
+      <tr>
+        <td>{{ r.id }}</td>
+        <td>{{ r.nombre }}</td>
+        <td>{{ r.apellido }}</td>
+        <td>{{ r.puntaje }}</td>
+        <td>{{ r.fecha }}</td>
+        {% if 'usuario' in session and (session['usuario'].get('rol','').lower() == 'docente') %}
+        <td class="actions">
+          <a class="btn" href="{{ url_for('abc3.abc3_edit', rid=r.id) }}">Editar</a>
+          <form action="{{ url_for('abc3.abc3_delete', rid=r.id) }}" method="post" style="display:inline;">
+            <button class="btn btn-danger" onclick="return confirm('¿Eliminar registro {{ r.id }}?')">Eliminar</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+      {% else %}
+      <tr><td colspan="6">Sin registros.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

@@ -5,65 +5,143 @@
   <title>ABC2 — Solo visualización</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:0;padding:24px;background:#0b0e14;color:#e7e7e7}
+    :root{ color-scheme: dark; }
+    body{
+      font-family:system-ui,Segoe UI,Roboto,Arial;
+      margin:0; padding:16px 24px;
+      background:#0b0e14; color:#e7e7e7;
+      min-height:100vh; box-sizing:border-box;
+    }
     h1{margin:0 0 12px}
-    .card{background:#151821;border:1px solid #22273a;border-radius:16px;padding:16px;max-width:800px}
+
+    /* Layout principal en 2 columnas */
+    .layout{
+      max-width:1280px; margin:0 auto;
+      display:grid; gap:16px;
+      grid-template-columns: 1fr 380px;   /* derecha fija */
+      grid-auto-rows: 1fr;
+      height: calc(100vh - 72px); /* header + paddings */
+    }
+
+    .panel{
+      background:#151821; border:1px solid #22273a;
+      border-radius:16px; padding:12px;
+      display:flex; flex-direction:column; min-height:0; /* para flex con overflow */
+    }
+
+    .infoGrid{
+      display:grid; grid-template-columns: repeat(3, 1fr);
+      gap:8px; margin-bottom:8px;
+    }
+    .pill{color:#9aa4b2}
+
+    .streamWrap{
+      flex:1 1 auto; min-height:180px;
+      border:1px solid #22273a; border-radius:12px;
+      display:flex; align-items:center; justify-content:center;
+      overflow:hidden; background:#10131a;
+    }
+    /* El stream se ajusta al espacio disponible */
+    #stream{width:100%; height:100%; object-fit:contain; border-radius:12px}
+
+    .row{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
     .btn{background:#1f8cff;border:none;color:#fff;padding:10px 14px;border-radius:10px;cursor:pointer}
     .btn.secondary{background:#2b2f3f}
     .btn.ghost{background:transparent;border:1px solid #2b2f3f}
-    img{max-width:100%;border-radius:12px;border:1px solid #22273a}
-    .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-    small{color:#9aa4b2}
-    .muted{color:#9aa4b2}
-    .final-actions{display:none;margin-top:14px;padding:12px;border:1px dashed #2b2f3f;border-radius:12px;background:#10131a}
+
+    .final-actions{
+      display:none; margin-top:10px; padding:10px;
+      border:1px dashed #2b2f3f; border-radius:12px; background:#10131a
+    }
     .final-actions .title{font-weight:600;margin-bottom:6px}
-    .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-    #saveBox{display:none;margin-top:8px}
+    #saveBox{display:none;margin-top:6px}
     #saveStatus{margin-right:8px}
+    small.muted{color:#9aa4b2}
+
+    /* Panel de referencia (derecha) */
+    .refHead{display:flex; align-items:center; gap:10px; margin-bottom:8px}
+    #refWrap{
+      flex:1 1 auto; min-height:0; /* clave para que ajuste */
+      display:flex; align-items:center; justify-content:center;
+      border:1px solid #22273a; border-radius:12px;
+      background:#10131a; overflow:hidden;
+    }
+    img,video{max-width:100%; max-height:100%; border-radius:12px}
+    #refCaption{margin-top:6px}
+
+    /* Ajustes menores en pantallas medianas */
+    @media (max-width: 1100px){
+      .layout{ grid-template-columns: 1fr 340px; }
+    }
+    @media (max-width: 900px){
+      /* Fallback: apila (si la pantalla es muy angosta) */
+      .layout{ grid-template-columns: 1fr; height:auto; }
+    }
   </style>
 </head>
 <body>
   <h1>ABC2 — Solo visualización</h1>
-  <div class="card">
-    <img id="stream" src="/video_abc2" alt="stream ABC2">
-    <div class="grid">
-      <div><b>Nivel:</b> <span id="nivel">—</span></div>
-      <div><b>Progreso:</b> <span id="prog">—</span></div>
-      <div><b>Objetivo:</b> <span id="current">—</span></div>
-      <div><b>Tiempo (L3):</b> <span id="left">—</span></div>
-      <div><b>Puntaje (L3):</b> <span id="score">—</span></div>
-      <div><b>Refs visibles:</b> <span id="refs">—</span></div>
-    </div>
 
-    <div class="row">
-      <button class="btn" id="next">Siguiente nivel</button>
-      <button class="btn secondary" id="ready">¿Listo? (Nivel 3)</button>
-    </div>
+  <div class="layout">
+    <!-- Columna izquierda: stream + datos + acciones -->
+    <div class="panel">
+      <div class="infoGrid">
+        <div><b>Nivel:</b> <span id="nivel">—</span></div>
+        <div><b>Progreso:</b> <span id="prog">—</span></div>
+        <div><b>Objetivo:</b> <span id="current">—</span></div>
+        <div><b>Tiempo (L3):</b> <span id="left">—</span></div>
+        <div><b>Puntaje (L3):</b> <span id="score">—</span></div>
+        <div><b>Refs visibles:</b> <span id="refs">—</span></div>
+      </div>
 
-    <!-- Acciones al terminar el Nivel 3 -->
-    <div id="finalActions" class="final-actions">
-      <div class="title">Examen finalizado (Nivel 3)</div>
-      <div class="muted">Puntaje final: <b><span id="scoreFinal">—</span></b></div>
-
-      <div id="saveBox" class="muted">
-        <span id="saveStatus">Guardando automáticamente…</span>
-        <button class="btn ghost" id="retrySave" style="display:none">Reintentar guardado</button>
+      <div class="streamWrap">
+        <img id="stream" src="/video_abc2" alt="stream ABC2">
       </div>
 
       <div class="row">
-        <button class="btn" id="verCrud">Ver registros ABC2</button>
-        <button class="btn ghost" id="reiniciar">Volver a Nivel 1</button>
+        <button class="btn" id="next">Siguiente nivel</button>
+        <button class="btn secondary" id="ready">¿Listo? (Nivel 3)</button>
       </div>
-      <small class="muted">Los resultados se guardan en <code>registros_abc2</code>.</small>
+
+      <!-- Acciones al terminar el Nivel 3 -->
+      <div id="finalActions" class="final-actions">
+        <div class="title">Examen finalizado (Nivel 3)</div>
+        <div class="pill">Puntaje final: <b><span id="scoreFinal">—</span></b></div>
+
+        <div id="saveBox" class="pill">
+          <span id="saveStatus">Guardando automáticamente…</span>
+          <button class="btn ghost" id="retrySave" style="display:none">Reintentar guardado</button>
+        </div>
+
+        <div class="row" style="margin-top:8px">
+          <button class="btn" id="verCrud">Ver registros ABC2</button>
+          <button class="btn ghost" id="reiniciar">Volver a Nivel 1</button>
+        </div>
+        <small class="muted">Los resultados se guardan en <code>registros_abc2</code>.</small>
+      </div>
+
+      <small class="muted" style="margin-top:8px">Usa solo clases con muestras en <code>ABC2.csv</code>. Modelo: <code>ABC2_model/ABC2.tflite</code>.</small>
     </div>
 
-    <small>Usa únicamente las clases con muestras en <code>ABC2.csv</code>. El modelo preferido es <code>ABC2_model/ABC2.tflite</code>.</small>
+    <!-- Columna derecha: referencia -->
+    <div class="panel" id="refBox" data-base="{{ url_for('static', filename='imagenes_abc2') }}">
+      <div class="refHead">
+        <b>Referencia</b>
+        <small class="muted">(visible en Niveles 1 y 2)</small>
+      </div>
+      <div id="refWrap">
+        <img id="refImg" alt="Referencia" style="display:none">
+        <video id="refVid" autoplay muted loop playsinline style="display:none"></video>
+      </div>
+      <small id="refCaption" class="muted">—</small>
+    </div>
   </div>
 
 <script>
 let ultimoEstado = null;
 let savedOnce = false;
 let tryingSave = false;
+let lastRefKey = null;
 
 function setSaveUI(text, showRetry){
   const box = document.getElementById('saveBox');
@@ -72,6 +150,49 @@ function setSaveUI(text, showRetry){
   box.style.display = 'block';
   st.textContent = text;
   btn.style.display = showRetry ? 'inline-block' : 'none';
+}
+
+function updateReferencia(j){
+  const box = document.getElementById('refBox');
+  const img = document.getElementById('refImg');
+  const vid = document.getElementById('refVid');
+  const cap = document.getElementById('refCaption');
+
+  const showRefs = !!j.show_refs;
+  const nameRaw  = (j.current || '').toString().trim();
+  const name     = nameRaw.toLowerCase();
+
+  if(!showRefs || !name){
+    img.style.display = 'none';
+    vid.style.display = 'none';
+    cap.textContent = '—';
+    lastRefKey = null;
+    return;
+  }
+
+  const key = showRefs + ':' + name;
+  if (key === lastRefKey) return;
+  lastRefKey = key;
+
+  const base = (box.dataset.base || j.refs_base || '/static/imagenes_abc2').replace(/\/$/, '');
+
+  if (name === 'j') {
+    img.style.display = 'none';
+    vid.style.display = 'block';
+    const src = base + '/j.mp4';
+    if (vid.src !== src) {
+      vid.src = src + '#t=0.001';
+      try { vid.load(); vid.play().catch(()=>{}); } catch(e) {}
+    }
+    cap.textContent = 'Referencia: J (JO + TA)';
+  } else {
+    try { vid.pause(); } catch(e){}
+    vid.style.display = 'none';
+    img.style.display = 'block';
+    const src = base + '/' + name + '.png';
+    if (img.src !== src) img.src = src;
+    cap.textContent = 'Referencia: ' + name.toUpperCase();
+  }
 }
 
 async function saveScoreIfNeeded(){
@@ -97,7 +218,7 @@ async function saveScoreIfNeeded(){
     }else{
       const txt = await r.text();
       setSaveUI('No se pudo guardar: ' + (txt || r.status), true);
-      tryingSave = false; // permitir reintentar
+      tryingSave = false;
     }
   }catch(e){
     setSaveUI('Error de red al guardar', true);
@@ -119,13 +240,13 @@ async function fetchEstado(){
     document.getElementById('score').textContent = (j.score!=null? Math.round(j.score):'—');
     document.getElementById('refs').textContent  = j.show_refs? 'Sí':'No';
 
-    // Mostrar/ocultar acciones finales (solo cuando se termina el Nivel 3)
+    updateReferencia(j);
+
     const fin = !!j.level_done && Number(j.level)===3;
     const box = document.getElementById('finalActions');
     if (fin){
       box.style.display = 'block';
       document.getElementById('scoreFinal').textContent = (j.score!=null? Math.round(j.score):'—');
-      // Intentar guardar automáticamente (una sola vez)
       saveScoreIfNeeded();
     }else{
       box.style.display = 'none';
@@ -138,34 +259,21 @@ async function fetchEstado(){
 setInterval(fetchEstado, 600);
 fetchEstado();
 
-document.getElementById('next').onclick = async ()=>{
-  await fetch('/abc2/next_level',{method:'POST', credentials:'same-origin'});
-};
-document.getElementById('ready').onclick = async ()=>{
-  await fetch('/abc2/ready',{method:'POST', credentials:'same-origin'});
-};
+document.getElementById('next').onclick = async ()=>{ await fetch('/abc2/next_level',{method:'POST', credentials:'same-origin'}); };
+document.getElementById('ready').onclick = async ()=>{ await fetch('/abc2/ready',{method:'POST', credentials:'same-origin'}); };
 
-// Ver CRUD
-document.getElementById('verCrud').onclick = ()=>{
-  window.location.href = '/abc2/list';
-};
+document.getElementById('verCrud').onclick = ()=>{ window.location.href = '/abc2/list'; };
 
-// Reiniciar (volver a nivel 1 en bucle)
 document.getElementById('reiniciar').onclick = async ()=>{
-  // El servidor cicla 1→2→3→1, así que tres pulsos garantizan volver a 1:
   await fetch('/abc2/next_level',{method:'POST', credentials:'same-origin'});
   await fetch('/abc2/next_level',{method:'POST', credentials:'same-origin'});
   await fetch('/abc2/next_level',{method:'POST', credentials:'same-origin'});
-  savedOnce = false;
-  tryingSave = false;
+  savedOnce = false; tryingSave = false;
   setTimeout(fetchEstado, 300);
 };
 
-// Reintentar guardado manualmente si falló
 document.getElementById('retrySave').onclick = ()=>{
-  tryingSave = false;
-  savedOnce = false;
-  saveScoreIfNeeded();
+  tryingSave = false; savedOnce = false; saveScoreIfNeeded();
 };
 </script>
 </body>

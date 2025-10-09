@@ -17,6 +17,19 @@ import threading
 import time
 import os
 import requests
+# app.py
+import secrets
+from flask import Flask, session, request, Blueprint
+from stream_bridge import push_jpeg  # <- ya creado por ti
+
+app = Flask(__name__)
+app.config['SECRET_KEY'] = app.config.get('SECRET_KEY') or 'cambia-esto'
+app.config['MAX_CONTENT_LENGTH'] = 2 * 1024 * 1024  # (opcional) límite 2MB por POST
+app.config['SESSION_COOKIE_SECURE'] = True          # estás en HTTPS
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'       # por defecto
+# --- Estado global de captura "tap" ---
+number = -1      # etiqueta programada (-1 = ninguna)
+mode = 0         # 0=idle, 1=guardar estático, 2=trayectoria (si la usas)
 
 
 # Grupo activo para "tap-capture" (logging_csv) y para previsualizar predicción
@@ -487,41 +500,6 @@ def select_mode(key, mode):
 
 
 
-
-def logging_csv(number, mode, landmark_list, point_history_list):
-    """
-    mode=0: no hace nada
-    mode=1: guarda keypoints estáticos en keypoint.csv (usa len(labels))
-    mode=2: guarda trayectorias en point_history.csv (usa len(ph_labels))
-    """
-    try:
-        if mode == 0 or number is None or number < 0:
-            return
-
-        if mode == 1:
-            max_id = len(labels) - 1
-            if number > max_id:
-                print(f"⚠️ Etiqueta estática {number} fuera de rango (max {max_id}). No se guarda.")
-                return
-            with open(KEYPOINT_CSV_PATH, 'a', newline='') as f:
-                csv.writer(f).writerow([number, *landmark_list])
-            print(f"✅ Muestra estática guardada (clase {number}).")
-
-        elif mode == 2:
-            max_id = len(ph_labels) - 1
-            if max_id < 0 or number > max_id:
-                print("⚠️ No hay etiquetas dinámicas o índice fuera de rango. No se guarda.")
-                return
-            with open(POINT_HISTORY_CSV_PATH, 'a', newline='') as f:
-                csv.writer(f).writerow([number, *point_history_list])
-            print(f"✅ Muestra dinámica guardada (clase {number}).")
-
-    except Exception as e:
-        print(f"❌ Error en logging_csv: {e}")
-
-
-
-
 def draw_bounding_rect(use_brect, image, brect):
     if use_brect:
         # Outer rectangle
@@ -795,6 +773,25 @@ def add_label_group(group):
         return jsonify({'ok': True, 'group': group, 'index': idx, 'labels': lst})
     except Exception as e:
         return (f"Error al agregar etiqueta al grupo '{group}': {e}", 500)
+
+@app.before_request
+def _ensure_bridge_uid():
+    if 'brid_uid' not in session:
+        session['brid_uid'] = secrets.token_hex(8)
+
+# app.py  (/u/frame)
+@app.post('/u/frame')
+def ingest_frame():
+    # SIEMPRE por sesión (evita choque si el mismo usuario abre 2 dispositivos)
+    u = session.get('usuario') or {}
+    sid = str(session.get('brid_uid'))
+    uid = f"{u.get('id')}-{sid}" if u.get('id') is not None else sid
+
+    data = request.get_data()  # llega como image/jpeg (blob del canvas)
+    if not data:
+        return ('bad frame', 400)
+    push_jpeg(uid, data)
+    return ('', 204)
 
 
 @app.route('/video_feed')
@@ -1384,14 +1381,10 @@ letras_abecedario = ['a','b','c','d','e','f','g','h','i','k','l','m','n','ñ','o
 def modulo_abecedario():
     session['letra_idx'] = 0  # Reinicia desde la 'a'
     return render_template('abecedario.html', letra_actual=letras_abecedario[0])
-
-
-@app.route('/video_abecedario')
-@login_required
-@role_required('estudiante')
-def video_abecedario():
-    return Response(gen_frames_abecedario(), mimetype='multipart/x-mixed-replace; boundary=frame')
+# en app.py (o en un blueprint nuevo)
+from flask import Blueprint, request, session
+from stream_bridge import push_jpeg
 
 if __name__ == '__main__':
     # Solo lanza Flask, no la cámara
-    app.run(debug=True, threaded=True, use_reloader=False)
+    app.run(host="0.0.0.0", port=5000, debug=False)

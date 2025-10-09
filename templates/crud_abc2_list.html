@@ -8,7 +8,7 @@
     :root { color-scheme: dark; }
     body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:0;padding:24px;background:#0b0e14;color:#e7e7e7}
     h1{margin:0 0 16px}
-    .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:16px}
+    .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
     .btn{background:#1f8cff;border:none;color:#fff;padding:10px 14px;border-radius:10px;cursor:pointer;text-decoration:none;display:inline-block}
     .btn.secondary{background:#2b2f3f}
     .btn.danger{background:#b23b3b}
@@ -28,6 +28,10 @@
     <a href="{{ url_for('seleccion') }}" class="btn secondary">Volver</a>
     {% if es_docente %}
       <a href="{{ url_for('abc2.abc2_new') }}" class="btn">Agregar registro</a>
+      <!-- Nuevo: botón de exportación a Excel -->
+      <a href="{{ url_for('abc2.abc2_export_xlsx') }}" class="btn secondary" title="Descargar reporte en Excel">
+        Exportar Excel (.xlsx)
+      </a>
     {% endif %}
   </div>
 

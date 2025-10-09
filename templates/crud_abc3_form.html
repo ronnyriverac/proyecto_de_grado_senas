@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ 'Editar' if registro else 'Nuevo' }} registro ABC3</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; padding:20px; max-width:720px; margin:auto;}
+    label{display:block; font-weight:600; margin-top:12px;}
+    input{width:100%; padding:10px; border:1px solid #d1d5db; border-radius:8px; margin-top:6px;}
+    .row{display:grid; grid-template-columns:1fr 1fr; gap:16px;}
+    .actions{margin-top:18px; display:flex; gap:8px;}
+    .btn{display:inline-block; padding:10px 14px; border-radius:8px; text-decoration:none; border:1px solid #d1d5db;}
+    .btn-primary{background:#111827; color:#fff; border-color:#111827;}
+  </style>
+</head>
+<body>
+  <h1>{{ 'Editar' if registro else 'Nuevo' }} registro ABC3</h1>
+  <form method="post" action="{{ url_for('abc3.abc3_edit', rid=registro.id) if registro else url_for('abc3.abc3_new') }}">
+    <div class="row">
+      <div>
+        <label>Nombre</label>
+        <input name="nombre" required value="{{ registro.nombre if registro else '' }}">
+      </div>
+      <div>
+        <label>Apellido</label>
+        <input name="apellido" required value="{{ registro.apellido if registro else '' }}">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>Puntaje</label>
+        <input name="puntaje" type="number" min="0" max="100" required value="{{ registro.puntaje if registro else 0 }}">
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <div class="actions">
+          <button class="btn btn-primary" type="submit">{{ 'Guardar cambios' if registro else 'Crear' }}</button>
+          <a class="btn" href="{{ url_for('abc3.abc3_list') }}">Cancelar</a>
+        </div>
+      </div>
+    </div>
+  </form>
+</body>
+</html>

@@ -12,6 +12,16 @@ from cv_utils import (
     ensure_file, calc_bounding_rect, calc_landmark_list,
     pre_process_landmark, draw_landmarks, largest_hand
 )
+from stream_bridge import pull_jpeg
+# --- NUEVOS IMPORTS PARA EXCEL ---
+import io
+from datetime import datetime, date
+from flask import send_file
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.worksheet.table import Table, TableStyleInfo
+from openpyxl.utils import get_column_letter
+from flask import Blueprint, render_template, Response, jsonify, request, redirect, url_for, session, stream_with_context
 
 # ---------- Blueprint ----------
 abecedario_bp = Blueprint("abecedario", __name__)
@@ -64,13 +74,20 @@ except NameError:
     # Usa el modelo por defecto del proyecto (el mismo que ya usabas para ABC1)
     classifier_abc1 = KeyPointClassifier()
 
+
+# ===== Ajustes de rendimiento =====
+PROC_MAX_W = 640         # ancho max para procesar
+PROC_MAX_H = 360         # alto max para procesar
+JPEG_QUALITY = 65        # 60–70 = rapido y nitido
+PROCESS_EVERY = 1        # procesa cada frame; prueba 2 si quieres aun mas FPS
+
 mp_hands = mp.solutions.hands
 hands = mp_hands.Hands(
     static_image_mode=False,
-    max_num_hands=2,
+    max_num_hands=1,
     min_detection_confidence=0.7,
     min_tracking_confidence=0.5
-)
+) 
 
 # ---------- Labels ABC1 ----------
 def load_labels_abc1():
@@ -109,14 +126,14 @@ def _fetch_registro_abecedario(rid: int):
     return row if isinstance(row, dict) else dict(zip(cols, row))
 
 # ---------- Stream principal (migrado 1:1 de tu app) ----------
-def gen_frames_abecedario():
+def gen_frames_abecedario(uid: str):
     """
     Abecedario SOLO con keypoint.csv (sin letras1/jo-ta) y SIN refs en frame.
 
     Niveles:
       LVL 1: orden a..i, hold≥1s, luego level_done=True
       LVL 2: shuffle, hold≥1s
-      LVL 3: shuffle, sin refs, botón ¿Listo?, 5s/letra con hold≥1s.
+      LVL 3: shuffle, sin refs, boton ¿Listo?, 5s/letra con hold≥1s.
              Autoguarda puntaje (0..100) en registros_abecedario1 (nombre, apellido, puntaje).
     """
     HOLD_SEC = 1.0
@@ -142,7 +159,7 @@ def gen_frames_abecedario():
             nombre = (u.get('nombre') or '').strip()
             apellido = (u.get('apellido') or '').strip()
             if not (nombre and apellido):
-                return False, "Faltan nombre/apellido en sesión"
+                return False, "Faltan nombre/apellido en sesion"
             puntaje_int = int(round(score_value))
             conn = get_connection()
             with conn.cursor() as c:
@@ -178,16 +195,16 @@ def gen_frames_abecedario():
             })
         except Exception:
             pass
-        _, buf = cv.imencode('.jpg', black)
+        _, buf = cv.imencode('.jpg', black, [int(cv.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
         for _ in range(180):
             yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
         return
 
     name_to_idx = {s.lower(): i for i, s in enumerate(main_labels)}
 
-    # helpers UI
+    # helpers UI (sin acentos por putText)
     def draw_header(img, w, lvl):
-        txt = {1:"LVL Fácil",2:"LVL Medio",3:"LVL DÍFICIL (examen)"}[lvl]
+        txt = {1:"LVL Facil", 2:"LVL Medio", 3:"LVL DIFICIL (examen)"}[lvl]
         cv.putText(img, f"Abecedario — {txt}", (10, 30),
                    cv.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 0), 2)
         cv.line(img, (10, 36), (w-10, 36), (100,100,100), 1)
@@ -245,12 +262,39 @@ def gen_frames_abecedario():
 
     configure_level()
 
-    cap = cv.VideoCapture(0)
+    uid = str(uid or 'anon')
+
+    def _wait_frame():
+        """Bloquea hasta recibir un JPEG del uid y lo decodifica a BGR."""
+        data = pull_jpeg(uid, timeout=5.0)
+        if not data:
+            return None
+        arr = np.frombuffer(data, np.uint8)
+        frame = cv.imdecode(arr, cv.IMREAD_COLOR)
+        return frame
+
+    frame_idx = 0  # para saltos opcionales de procesamiento
+
     try:
         while True:
-            ok, frame = cap.read()
-            if not ok: break
-            frame = cv.flip(frame, 1)
+            frame = _wait_frame()
+            if frame is None:
+                # Esperando camara del cliente
+                black = np.zeros((PROC_MAX_H, PROC_MAX_W, 3), dtype=np.uint8)
+                cv.putText(black, "Esperando la camara del navegador...", (18, int(PROC_MAX_H/2)),
+                           cv.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
+                _, buf = cv.imencode('.jpg', black, [int(cv.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+                yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
+                continue
+
+            # === Redimension rapida para acelerar todo ===
+            h0, w0 = frame.shape[:2]
+            scale = min(PROC_MAX_W / w0, PROC_MAX_H / h0, 1.0)
+            if scale < 1.0:
+                new_w = int(w0 * scale)
+                new_h = int(h0 * scale)
+                frame = cv.resize(frame, (new_w, new_h), interpolation=cv.INTER_AREA)
+
             debug = frame.copy()
             h, w = debug.shape[:2]
 
@@ -271,7 +315,7 @@ def gen_frames_abecedario():
             # terminado
             if i_curr >= len(seq_names) or done:
                 done = True
-                msg = ("Nivel completado. Pulsa 'Siguiente nivel' en la página."
+                msg = ("Nivel completado. Pulsa 'Siguiente nivel' en la pagina."
                        if _level in (1,2) else f"Examen terminado. Puntaje: {round(score,1)}")
                 (tw, th), _ = cv.getTextSize(msg, cv.FONT_HERSHEY_SIMPLEX, 0.9, 2)
                 cv.putText(debug, msg, ((w - tw)//2, h//2),
@@ -279,7 +323,7 @@ def gen_frames_abecedario():
                 if _level == 3 and not finished_and_saved:
                     ok_s, err = _auto_guardar_lv3(score)
                     finished_and_saved = True
-                    info = "Resultados guardados automáticamente ✓" if ok_s else f"No se pudo guardar: {err}"
+                    info = "Resultados guardados automaticamente ✓" if ok_s else f"No se pudo guardar: {err}"
                     cv.putText(debug, f"({info})", (10, h-20),
                                cv.FONT_HERSHEY_SIMPLEX, 0.6,
                                (0,255,0) if ok_s else (0,0,255), 2)
@@ -289,13 +333,13 @@ def gen_frames_abecedario():
                     "waiting_ready": False, "left": 0.0 if _level==3 else None,
                     "score": float(score) if _level==3 else None,
                 })
-                _, buf = cv.imencode('.jpg', debug)
+                _, buf = cv.imencode('.jpg', debug, [int(cv.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
                 yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
                 continue
 
             # L3: esperar “¿Listo?”
             if waiting_start_lv3:
-                cv.putText(debug, "DIFÍCIL: Pulsa '¿Listo?' en la página para comenzar.",
+                cv.putText(debug, "DIFICIL: Pulsa '¿Listo?' en la pagina para comenzar.",
                            (10, 135), cv.FONT_HERSHEY_SIMPLEX, 0.9, (0,215,255), 2)
                 abecedario_state.update({
                     "level": _level, "idx": i_curr, "total": len(seq_names),
@@ -303,7 +347,7 @@ def gen_frames_abecedario():
                     "level_done": False, "show_refs": show_refs,
                     "waiting_ready": True, "left": LV3_PER_LETTER_SEC, "score": float(score),
                 })
-                _, buf = cv.imencode('.jpg', debug)
+                _, buf = cv.imencode('.jpg', debug, [int(cv.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
                 yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
                 waiting_start_lv3 = not bool(lv3_ready_flag)
                 if not waiting_start_lv3:
@@ -315,15 +359,21 @@ def gen_frames_abecedario():
             objetivo_idx  = seq_idxs[i_curr]
             draw_target(debug, objetivo_name)
 
-            # mediapipe + pred
-            image = cv.cvtColor(frame, cv.COLOR_BGR2RGB)
-            image.flags.writeable = False
-            results = hands.process(image)
-            image.flags.writeable = True
+            # ======= MediaPipe + pred (opcional: saltar frames) =======
+            do_process = (PROCESS_EVERY <= 1) or (frame_idx % PROCESS_EVERY == 0)
+            frame_idx += 1
 
             curr_winner_id = -1
             curr_winner_votes = 0
             pred_txt_show = ""
+
+            if do_process:
+                image = cv.cvtColor(frame, cv.COLOR_BGR2RGB)
+                image.flags.writeable = False
+                results = hands.process(image)
+                image.flags.writeable = True
+            else:
+                results = None  # reutilizarias estado anterior si lo guardas
 
             if results and results.multi_hand_landmarks:
                 hl = largest_hand(results.multi_hand_landmarks, w, h)
@@ -373,7 +423,7 @@ def gen_frames_abecedario():
                     cv.putText(debug, f"No coincide: {pred_txt_show}",
                                (10, 165), cv.FONT_HERSHEY_SIMPLEX, 0.85, (0, 0, 255), 2)
 
-            # cronómetro L3
+            # cronometro L3
             left_val = None
             if _level == 3:
                 if per_letter_t0 == 0.0:
@@ -406,13 +456,14 @@ def gen_frames_abecedario():
                 "score": (float(score) if _level==3 else None),
             })
 
-            # emitir frame
-            _, buf = cv.imencode('.jpg', debug)
+            # emitir frame (JPEG rapido)
+            _, buf = cv.imencode('.jpg', debug, [int(cv.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
             yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
 
     finally:
-        try: cap.release()
-        except: pass
+        pass
+
+
 
 # ---------- Rutas Abecedario ----------
 @abecedario_bp.route('/abecedario')
@@ -422,12 +473,25 @@ def pagina_abecedario():
     # La plantilla abecedario.html ya esperaba /estado_letra
     return render_template('abecedario.html')
 
+# abecedario.py  (/video_abecedario)
+# abecedario.py  (/video_abecedario)
 @abecedario_bp.route('/video_abecedario')
 @login_required_ab
 @role_required_ab('estudiante')
 def video_abecedario():
-    return Response(gen_frames_abecedario(),
-                    mimetype='multipart/x-mixed-replace; boundary=frame')
+    u = session.get('usuario') or {}
+    sid = str(session.get('brid_uid'))
+    uid = f"{u.get('id')}-{sid}" if u.get('id') is not None else sid
+
+    return Response(
+        stream_with_context(gen_frames_abecedario(uid)),
+        mimetype='multipart/x-mixed-replace; boundary=frame',
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache"
+        }
+    )
+
 
 @abecedario_bp.route('/abecedario/next_level', methods=['POST'])
 @login_required_ab
@@ -605,3 +669,122 @@ def ab_delete(rid):
         return jsonify(ok=True, id=rid)
 
     return redirect(url_for('abecedario.ab_list'))
+
+@abecedario_bp.route('/abecedario/export_xlsx', methods=['GET', 'POST'])
+@login_required_ab
+@role_required_ab('docente','estudiante')
+def ab_export_xlsx():
+    """
+    Exporta a Excel:
+      - GET  => todas las filas
+      - POST => espera JSON {"ids": [1,2,3,...]} para exportar solo visibles
+    """
+    # 1) Leer ids (si enviaron visibles)
+    ids = None
+    if request.method == 'POST':
+        data = request.get_json(silent=True) or {}
+        ids = data.get('ids') or None
+        if ids:
+            try:
+                ids = [int(x) for x in ids if str(x).isdigit()]
+            except Exception:
+                ids = None
+
+    # 2) Traer datos desde la BD
+    conn = get_connection()
+    with conn.cursor() as c:
+        if ABECEDARIO_SIN_BIO:
+            cols = ['id', 'nombre', 'apellido', 'puntaje', 'fecha']
+            base_sql = "SELECT id, nombre, apellido, puntaje, fecha FROM registros_abecedario1"
+        else:
+            cols = ['id', 'nombre', 'apellido', 'bpm', 'distancia', 'puntaje', 'fecha']
+            base_sql = "SELECT id, nombre, apellido, bpm, distancia, puntaje, fecha FROM registros_abecedario1"
+
+        if ids:
+            ph = ",".join(["%s"] * len(ids))
+            sql = f"{base_sql} WHERE id IN ({ph}) ORDER BY fecha DESC"
+            c.execute(sql, ids)
+        else:
+            sql = f"{base_sql} ORDER BY fecha DESC"
+            c.execute(sql)
+
+        rows = c.fetchall()
+
+    # 3) Construir el Excel con openpyxl
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Registros Abecedario"
+
+    # Encabezados
+    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill("solid", fgColor="4F46E5")  # indigo
+    align_center = Alignment(horizontal="center", vertical="center")
+    thin = Side(style="thin", color="CCCCCC")
+    border_all = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    # Escribir header
+    for j, h in enumerate(cols, start=1):
+        cell = ws.cell(row=1, column=j, value=h.upper())
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = align_center
+        cell.border = border_all
+
+    # Escribir filas
+    for i, r in enumerate(rows, start=2):
+        for j, key in enumerate(cols, start=1):
+            val = r.get(key)
+            # Fecha: si viene datetime, la dejamos como fecha; si es str, la escribimos tal cual
+            if key == "fecha" and isinstance(val, (datetime, date)):
+                cell = ws.cell(row=i, column=j, value=val)
+                # Si tiene hora, formato con hora; si no, solo fecha
+                cell.number_format = "yyyy-mm-dd hh:mm" if isinstance(val, datetime) else "yyyy-mm-dd"
+            else:
+                ws.cell(row=i, column=j, value=val)
+
+    # Tabla con estilo + autofiltro
+    last_row = ws.max_row
+    last_col = ws.max_column
+    ref = f"A1:{get_column_letter(last_col)}{last_row}"
+    table = Table(displayName="TablaAbecedario", ref=ref)
+    table.tableStyleInfo = TableStyleInfo(
+        name="TableStyleMedium9",
+        showFirstColumn=False, showLastColumn=False,
+        showRowStripes=True, showColumnStripes=False
+    )
+    ws.add_table(table)
+    ws.freeze_panes = "A2"
+
+    # Bordes y alineación ligera para celdas de datos
+    for i in range(2, last_row + 1):
+        for j in range(1, last_col + 1):
+            cell = ws.cell(row=i, column=j)
+            cell.border = border_all
+            if cols[j-1] in ("id", "puntaje", "bpm", "distancia"):
+                cell.alignment = Alignment(horizontal="center")
+
+    # Ajuste de anchos
+    for j, key in enumerate(cols, start=1):
+        # ancho = max largo entre header y celdas de esa columna
+        header_len = len(str(ws.cell(row=1, column=j).value or ""))
+        max_len = header_len
+        for i in range(2, last_row + 1):
+            txt = ws.cell(row=i, column=j).value
+            txt_len = len(str(txt)) if txt is not None else 0
+            if txt_len > max_len:
+                max_len = txt_len
+        ws.column_dimensions[get_column_letter(j)].width = min(max_len + 2, 40)
+
+    # 4) Devolver como attachment
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    # Flask >=2.0 usa download_name; si tu versión es antigua, cambia a attachment_filename
+    return send_file(
+        buf,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name="registros_abecedario.xlsx"
+    )
+

@@ -91,9 +91,17 @@
             <i class="bi bi-plus-lg me-1"></i> Nuevo
           </button>
 
+          <!-- Exportaciones -->
           <button id="btnCsv" class="btn btn-gradient btn-sm">
             <i class="bi bi-download me-1"></i> Exportar CSV
           </button>
+          <button id="btnXlsx" class="btn btn-success btn-sm">
+            <i class="bi bi-file-earmark-excel me-1"></i> Excel (visibles)
+          </button>
+          <a class="btn btn-outline-success btn-sm" href="{{ url_for('abecedario.ab_export_xlsx') }}">
+            <i class="bi bi-filetype-xlsx me-1"></i> Excel (todas)
+          </a>
+
           <a href="{{ url_for('seleccion') }}" class="btn btn-outline-light btn-sm">
             <i class="bi bi-arrow-left-circle me-1"></i> Volver al Menú
           </a>
@@ -290,7 +298,8 @@
 <script>
   // --- Referencias ---
   const filtro = document.getElementById('filtro');
-  const tbody = document.getElementById('tabla').getElementsByTagName('tbody')[0];
+  const tabla = document.getElementById('tabla');
+  const tbody = tabla.getElementsByTagName('tbody')[0];
   const ths = document.querySelectorAll('thead th.sortable');
   const estadoVacio = document.getElementById('estadoVacio');
   const contadorVisibles = document.getElementById('contadorVisibles');
@@ -356,24 +365,60 @@
     actualizarContadorVisibles();
   }));
 
-  // --- Exportar CSV (solo visibles) ---
+  // --- Exportar CSV (solo visibles) con BOM para Excel ---
   document.getElementById('btnCsv').addEventListener('click', () => {
-    const table = document.getElementById('tabla');
     let csv = [];
-    for (const row of table.rows) {
+    // Header
+    const headers = Array.from(tabla.tHead.rows[0].cells).map(th => '"' + th.innerText.replaceAll('"','""') + '"');
+    csv.push(headers.join(','));
+
+    // Filas visibles
+    for (const row of tbody.rows) {
       if (row.style && row.style.display === 'none') continue;
       const cells = Array.from(row.cells).map(td => {
         const t = td.innerText.replaceAll('"','""');
-        return `"${t}"`;
+        return '"' + t + '"';
       });
       csv.push(cells.join(','));
     }
-    const blob = new Blob([csv.join('\n')], {type: 'text/csv;charset=utf-8;'});
+    const BOM = '\ufeff'; // Excel-friendly
+    const blob = new Blob([BOM + csv.join('\n')], {type: 'text/csv;charset=utf-8;'});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = 'registros_abecedario.csv';
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  });
+
+  // --- Exportar Excel (solo filas visibles) ---
+  document.getElementById('btnXlsx').addEventListener('click', async () => {
+    const idsVisibles = [];
+    for (const row of tbody.querySelectorAll('tr')) {
+      if (row.style.display !== 'none') {
+        const id = (row.id || '').replace('row-','').trim();
+        if (id) idsVisibles.push(id);
+      }
+    }
+    try {
+      const res = await fetch('{{ url_for("abecedario.ab_export_xlsx") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: idsVisibles })
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'registros_abecedario.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      alert('No se pudo exportar a Excel. Revisa la consola.');
+      console.error(e);
+    }
   });
 
   // --- Modal EDITAR: precarga valores y setea action (sin Jinja en JS) ---

@@ -7,23 +7,44 @@
   <style>
     :root{ --bg:#222; --fg:#fff; --accent:#28a745; --accent2:#0ea5e9; --warn:#fbbf24; --muted:#aaa; }
     *{ box-sizing:border-box; }
-    body{ background:var(--bg); color:var(--fg); font-family:system-ui, Arial, sans-serif; margin:0; padding:24px; display:flex; justify-content:center; }
-    .wrap{ width:100%; max-width:980px; display:grid; gap:16px; grid-template-columns: 1fr; }
-    .card{ background:#2a2a2a; border-radius:12px; padding:16px; }
-    .title{ margin:0 0 8px; font-size:1.3rem; }
+    html, body { height:100%; }
+    body{
+      background:var(--bg); color:var(--fg); font-family:system-ui, Arial, sans-serif;
+      margin:0; padding:24px; display:flex; justify-content:center; overflow:hidden;
+    }
+    .wrap{
+      width:100%; max-width:1200px; height:calc(100vh - 48px);
+      display:grid; gap:12px; grid-template-columns: 1.6fr 1fr;
+    }
+    @media (max-width: 980px){
+      .wrap{ grid-template-columns:1fr; height:auto; overflow:auto; }
+      body{ overflow:auto; }
+    }
+    .card{ background:#2a2a2a; border-radius:12px; padding:14px; display:flex; flex-direction:column; min-height:0; }
+    .title{ margin:0 0 6px; font-size:1.2rem; }
     .actions{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-    .btn{ background:var(--accent); border:none; color:#fff; padding:10px 16px; border-radius:8px; cursor:pointer; }
+    .btn{ background:var(--accent); border:none; color:#fff; padding:8px 12px; border-radius:8px; cursor:pointer; font-size:0.95rem; }
     .btn:hover{ filter:brightness(1.05); }
     .btn.secondary{ background:#444; }
     .btn.info{ background:var(--accent2); }
     .btn.warn{ background:#c084fc; }
-    img{ width:100%; max-width:760px; border:4px solid #fff; border-radius:12px; background:#000; display:block; }
-    .row{ display:grid; grid-template-columns: 1fr; gap:16px; }
-    .grid2{ display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
-    @media (max-width: 860px){ .grid2{ grid-template-columns:1fr; } }
-    .kv{ display:grid; grid-template-columns: 160px 1fr; gap:8px; color:#ddd; }
+    .media{ flex:1; min-height:0; margin-top:8px; display:flex; align-items:center; justify-content:center; }
+    .media img{
+      width:100%; height:100%; max-height:100%; object-fit:contain;
+      border:4px solid #fff; border-radius:12px; background:#000; display:block;
+    }
+    .status{ color:var(--warn); margin-top:6px; font-size:0.95rem; }
+    .kv{ display:grid; grid-template-columns: 140px 1fr; gap:6px; color:#ddd; font-size:0.95rem; }
     .kv b{ color:#fff; }
-    .status{ color:var(--warn); margin-top:8px; }
+
+    /* Referencia en el panel derecho */
+    .ref{ margin-top:12px; display:flex; flex-direction:column; align-items:center; }
+    .ref img{
+      max-width:100%; max-height:200px;  /* límite para evitar overflow vertical */
+      object-fit:contain; border:2px solid #444; border-radius:10px; background:#111; display:none;
+    }
+    .ref small{ color:#bbb; margin-top:6px; display:none; }
+    .tip{ color:#b6e3ff; font-size:0.9rem; margin-top:4px; display:none; text-align:center; }
   </style>
 </head>
 <body>
@@ -36,8 +57,9 @@
         <button class="btn secondary" onclick="stopStream()">⏹️ Detener</button>
         <button class="btn info" onclick="nextLevel()">⤴️ Siguiente nivel</button>
         <button id="btnReady" class="btn warn" onclick="readyLv3()" style="display:none;">¿Listo? (Nivel 3)</button>
+        <a id="btnVerReg" class="btn secondary" href="/abc3/list" style="display:none;">📄 Ver registros</a>
       </div>
-      <div style="margin-top:12px;">
+      <div class="media">
         <img id="feed" src="" alt="Stream ABC3">
       </div>
       <div class="status" id="st">Estado: …</div>
@@ -45,22 +67,25 @@
 
     <div class="card">
       <h2 class="title">Estado actual</h2>
-      <div class="grid2">
-        <div class="kv">
-          <div><b>Nivel:</b></div><div id="stLevel">—</div>
-          <div><b>Progreso:</b></div><div id="stProg">—</div>
-          <div><b>Letra/objetivo:</b></div><div id="stCurr">—</div>
-          <div><b>Tiempo restante:</b></div><div id="stLeft">—</div>
-          <div><b>Puntaje:</b></div><div id="stScore">—</div>
-        </div>
-        <div>
-          <p style="margin:0 0 6px; color:#bbb;">
-            Niveles:
-            <br>• <b>1 — Fácil</b>: orden fijo, con referencias.
-            <br>• <b>2 — Medio</b>: aleatorio, con referencias.
-            <br>• <b>3 — Difícil</b>: examen cronometrado, sin referencias. Pulsa <i>¿Listo?</i> para comenzar.
-          </p>
-        </div>
+      <div class="kv">
+        <div><b>Nivel:</b></div><div id="stLevel">—</div>
+        <div><b>Progreso:</b></div><div id="stProg">—</div>
+        <div><b>Letra/objetivo:</b></div><div id="stCurr">—</div>
+        <div><b>Tiempo restante:</b></div><div id="stLeft">—</div>
+        <div><b>Puntaje:</b></div><div id="stScore">—</div>
+      </div>
+      <p style="margin:12px 0 0; color:#bbb; font-size:0.95rem;">
+        Niveles:
+        <br>• <b>1 — Fácil</b>: orden fijo, con referencias visibles.
+        <br>• <b>2 — Medio</b>: aleatorio, con referencias.
+        <br>• <b>3 — Difícil</b>: examen cronometrado, sin referencias. Pulsa <i>¿Listo?</i> para comenzar.
+      </p>
+
+      <!-- Referencia mostrada en HTML (no sobre la cámara) -->
+      <div class="ref">
+        <img id="refImg" alt="Referencia">
+        <small id="refCap">Referencia</small>
+        <div id="zTip" class="tip">Z (4 puntos): toca TL → TR → BL → BR.</div>
       </div>
     </div>
 
@@ -68,6 +93,8 @@
 
 <script>
   let running = false, timer = null;
+  window.__abc3Saved = false;
+  let lastLevelDone = false;
 
   function startStream(){
     if(running) return;
@@ -88,34 +115,79 @@
     try{
       const r = await fetch('/estado_letra_abc3', {credentials:'same-origin'});
       const st = await r.json();
+
+      // Estado textual
       document.getElementById('stLevel').textContent = st.level ?? '—';
       document.getElementById('stProg').textContent  = `${st.idx||0}/${st.total||0}`;
       document.getElementById('stCurr').textContent  = st.current ? st.current.toUpperCase() : '—';
       document.getElementById('stLeft').textContent  = (st.left!=null) ? st.left.toFixed(1)+' s' : '—';
       document.getElementById('stScore').textContent = (st.score!=null) ? Math.round(st.score) : '—';
 
+      // Botones
       const btn = document.getElementById('btnReady');
       btn.style.display = (st.level==3 && st.waiting_ready) ? 'inline-block' : 'none';
+      document.getElementById('btnVerReg').style.display = 'inline-block';
 
-      if(st.level_done){
-        document.getElementById('st').textContent = 'Estado: nivel completado.';
-      }else{
-        document.getElementById('st').textContent = 'Estado: en curso…';
+      // Mensaje estado
+      document.getElementById('st').textContent = st.level_done ? 'Estado: nivel completado.' : 'Estado: en curso…';
+
+      // Referencia en HTML (no en la cámara)
+      const refEl = document.getElementById('refImg');
+      const refCap = document.getElementById('refCap');
+      const zTip   = document.getElementById('zTip');
+      if (st && st.show_refs && st.level != 3 && st.ref_url) {
+        refEl.src = st.ref_url + '?' + Date.now(); // evita cache
+        refEl.style.display = 'block';
+        const isZ = (st.current || '').toLowerCase() === 'z';
+        refCap.textContent = 'Referencia' + (isZ ? ': Z (4 puntos)' : (st.current ? ': ' + st.current.toUpperCase() : ''));
+        refCap.style.display = 'block';
+        zTip.style.display = isZ ? 'block' : 'none';
+      } else {
+        refEl.style.display = 'none';
+        refCap.style.display = 'none';
+        zTip.style.display = 'none';
       }
-    }catch(e){
-      // silenciar errores de polling
+
+      // Guardar al terminar L3 (una única vez)
+      if (st.level == 3 && st.level_done && (st.score != null) && !window.__abc3Saved) {
+        if (!lastLevelDone) {
+          await saveScore(Math.round(st.score));
+        }
+        window.__abc3Saved = true;
+      }
+      lastLevelDone = !!st.level_done;
+    }catch(e){ /* silencio */ }
+  }
+
+  async function saveScore(score){
+    try{
+      const resp = await fetch('/abc3/guardar', {
+        method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ score })
+      });
+      if(resp.ok){
+        document.getElementById('st').textContent = `Estado: examen guardado (puntaje ${score}).`;
+      }else{
+        const txt = await resp.text();
+        document.getElementById('st').textContent = `Estado: no se pudo guardar (${txt}).`;
+        window.__abc3Saved = false;
+      }
+    }catch(err){
+      document.getElementById('st').textContent = `Estado: error al guardar (${err}).`;
+      window.__abc3Saved = false;
     }
   }
 
   async function nextLevel(){
     await fetch('/abc3/next_level', {method:'POST', credentials:'same-origin'});
-    // el cambio lo verás por el polling
+    window.__abc3Saved = false;
+    lastLevelDone = false;
   }
   async function readyLv3(){
     await fetch('/abc3/ready', {method:'POST', credentials:'same-origin'});
   }
 
-  // auto-arranque si vienes directo
   startStream();
   window.addEventListener('beforeunload', stopStream);
 </script>

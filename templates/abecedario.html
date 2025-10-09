@@ -45,6 +45,17 @@
     footer { color: #9aa0a6; }
     .badge-lvl { font-weight: 600; letter-spacing: .5px; }
     #imagenLetra { max-width: 260px; border: 3px solid rgba(255,255,255,0.85); border-radius: 12px; }
+
+    /* Vista previa local (tu cámara sin procesar) */
+    .local-preview{
+      position:absolute; right:10px; bottom:10px;
+      width:240px; max-width:30%; aspect-ratio:16/9;
+      border:3px solid rgba(255,255,255,0.85);
+      border-radius:12px; background:#000;
+      box-shadow:0 10px 24px rgba(0,0,0,0.45);
+      display:none !important;                /* la mostramos al iniciar */
+      object-fit:cover;
+    }
   </style>
 </head>
 
@@ -104,7 +115,12 @@
             <div class="overlay-pill" id="overlayInfo" style="display:none;">
               <span id="overlayText">Preparando cámara…</span>
             </div>
-            <img class="camara" id="videoFeed" alt="Video del módulo abecedario (apagado)">
+
+            <!-- Vista local (tu cara en vivo) -->
+            <video id="localCam" class="local-preview" autoplay playsinline muted></video>
+
+            <!-- Stream procesado que viene del servidor -->
+            <img class="camara" id="videoFeed" alt="Video del módulo abecedario (encendido)">
           </div>
 
           <!-- Panel examen (solo LVL 3) -->
@@ -113,7 +129,7 @@
               <div><i class="bi bi-stopwatch-fill"></i> <strong>Tiempo por letra:</strong> <span id="tiempoLetra">5.0</span> s</div>
               <div><i class="bi bi-trophy-fill ms-2"></i> <strong>Puntaje:</strong> <span id="puntaje">100.0</span></div>
             </div>
-            <div class="text-muted small mt-2">Debes sostener la letra correcta al menos 3 segundos dentro del tiempo disponible.</div>
+            <div class="text-muted small mt-2">Debes sostener la letra correcta al menos <b>1 segundo</b> dentro del tiempo disponible.</div>
           </div>
 
           <!-- Acciones finales -->
@@ -124,16 +140,14 @@
               </button>
             </form>
 
-            <!-- Guardado manual SOLO para LVL 1/2 (lleva hidden de puntaje por si decides calcularlo) -->
+            <!-- Guardado manual SOLO para LVL 1/2 -->
             <form id="formGuardarManual" method="POST" action="{{ url_for('abecedario.guardar_resultados_abecedario') }}" class="d-inline-block me-2 mb-2">
-              <!-- 👇 NUEVO: oculto para enviar el puntaje al backend -->
               <input type="hidden" name="puntaje" id="puntajeInput" value="">
               <button type="submit" id="btnGuardarManual" class="btn btn-success btn-lg">
                 <i class="bi bi-save2-fill me-1"></i> Guardar Resultados
               </button>
             </form>
 
-            <!-- Nota de autoguardado para LVL 3 -->
             <div id="notaAutoGuardado" class="alert alert-success d-inline-flex align-items-center py-2 px-3 mb-2" role="alert" style="display:none; border-radius: 999px;">
               <i class="bi bi-check2-circle me-2"></i> Resultados guardados automáticamente.
             </div>
@@ -153,7 +167,7 @@
             La letra objetivo se muestra sobre el video. En <b>Fácil</b> y <b>Medio</b> verás además la referencia visual aquí al lado.
           </p>
           <p class="mb-0 text-secondary">
-            Sostén la letra correcta durante <b>3 segundos</b> para avanzar. En <b>Difícil</b>, pulsa <b>¿Listo?</b> y tendrás <b>5 segundos</b> para sostenerla.
+            Sostén la letra correcta durante <b>1 segundo</b> para avanzar. En <b>Difícil</b>, pulsa <b>¿Listo?</b> y tendrás <b>5 segundos</b> para sostenerla.
           </p>
         </div>
 
@@ -190,10 +204,16 @@
     let streamOn = false;
     let pollInterval = null;
 
+    // Captura/envío
+    let mediaStream = null;
+    let sendTimer = null;
+
     // Elementos
     const overlay = document.getElementById('overlayInfo');
     const overlayText = document.getElementById('overlayText');
-    const video = document.getElementById('videoFeed');
+    const video = document.getElementById('videoFeed');   // MJPEG procesado
+    const localCam = document.getElementById('localCam'); // preview local
+
     const btnStart = document.getElementById('btnStart');
     const btnStop  = document.getElementById('btnStop');
     const btnNext  = document.getElementById('btnNextLevel');
@@ -213,9 +233,8 @@
     const formGuardar  = document.getElementById('formGuardarManual');
     const btnGuardar   = document.getElementById('btnGuardarManual');
     const notaAuto     = document.getElementById('notaAutoGuardado');
-    const inputPuntaje = document.getElementById('puntajeInput'); // 👈 NUEVO
+    const inputPuntaje = document.getElementById('puntajeInput');
 
-    // Imagen placeholder si falta la referencia
     const PLACEHOLDER = "{{ url_for('static', filename='imagenes_abecedario/_placeholder.png') }}";
 
     function setBadge(level){
@@ -230,28 +249,122 @@
       setTimeout(()=> overlay.style.display='none', ms);
     }
 
-    function startCamera(){
+    // === Cámara local + envío de JPEGs a /u/frame ===
+    async function startCamera(){
       if(streamOn) return;
-      showOverlayMsg('Conectando cámara…');
-      video.src = "{{ url_for('video_abecedario') }}" + '?t=' + Date.now();
-      video.alt = 'Video del módulo abecedario (encendido)';
-      streamOn = true;
-      btnStart.disabled = true;
-      btnStop.disabled  = false;
-      startPolling();
+
+      if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+        showOverlayMsg('Abre el sitio en HTTPS para usar la cámara', 2500);
+        return;
+      }
+
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: {ideal: 640}, height: {ideal: 360} },
+          audio: false
+        });
+
+        // Mostrar preview y asegurar reproducción
+        localCam.srcObject = mediaStream;
+        try { await localCam.play(); } catch {}
+        localCam.style.display = 'block';
+
+        // Enviar frames al backend
+        startSendingFrames();
+
+        // Abrir stream procesado (MJPEG)
+        showOverlayMsg('Conectando cámara…');
+        video.src = "{{ url_for('abecedario.video_abecedario') }}" + '?t=' + Date.now();
+        video.alt = 'Video del módulo abecedario (encendido)';
+
+        // Diagnóstico de carga del stream
+        video.addEventListener('error', ()=> showOverlayMsg('No se pudo abrir el stream del servidor', 2500), {once:true});
+
+        streamOn = true;
+        btnStart.disabled = true;
+        btnStop.disabled  = false;
+        startPolling();
+      } catch (err) {
+        console.error('getUserMedia error:', err);
+        showOverlayMsg('No se pudo acceder a la cámara', 2500);
+      }
     }
 
     function stopCamera(){
       if(!streamOn) return;
+
+      stopSendingFrames();
+
+      try { mediaStream?.getTracks().forEach(t => t.stop()); } catch {}
+      mediaStream = null;
+
+      // ocultar preview
+      localCam.srcObject = null;
+      localCam.style.display = 'none';
+
+      // cerrar stream procesado
       video.src = '';
       video.alt = 'Video del módulo abecedario (apagado)';
+
       streamOn = false;
       btnStart.disabled = false;
       btnStop.disabled  = true;
       stopPolling();
-      // Tu ruta actual /detener_abecedario acepta GET (si fuera POST, ajústalo)
+
       fetch('{{ url_for("detener_abecedario") }}', { method:'GET' }).catch(()=>{});
       showOverlayMsg('Cámara detenida');
+    }
+
+    // ======== ENVÍO OPTIMIZADO (rápido) =========
+    function startSendingFrames(){
+      if(sendTimer) return;
+
+      const TARGET_W = 640, TARGET_H = 360;
+      const FPS = 12;
+      const JPEG_Q = 0.60;
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      canvas.width = TARGET_W;
+      canvas.height = TARGET_H;
+
+      let sending = false;
+
+      sendTimer = setInterval(async () => {
+        if (!localCam.videoWidth || !localCam.videoHeight || sending) return;
+        if (localCam.readyState < 2) return; // HAVE_CURRENT_DATA
+        sending = true;
+
+        // Encajar manteniendo aspecto
+        const vw = localCam.videoWidth, vh = localCam.videoHeight;
+        const s = Math.min(TARGET_W / vw, TARGET_H / vh);
+        const dw = Math.round(vw * s), dh = Math.round(vh * s);
+        const dx = Math.floor((TARGET_W - dw) / 2), dy = Math.floor((TARGET_H - dh) / 2);
+
+        ctx.clearRect(0, 0, TARGET_W, TARGET_H);
+        ctx.drawImage(localCam, 0, 0, vw, vh, dx, dy, dw, dh);
+
+        canvas.toBlob(async (blob) => {
+          try {
+            if (blob) {
+              await fetch('/u/frame', {
+                method: 'POST',
+                headers: { 'Content-Type': 'image/jpeg' },
+                body: blob,
+                credentials: 'same-origin'
+              });
+            }
+          } catch(_) {
+            // ignora fallos intermitentes
+          } finally {
+            sending = false;
+          }
+        }, 'image/jpeg', JPEG_Q);
+      }, 1000 / FPS);
+    }
+
+    function stopSendingFrames(){
+      if(sendTimer){ clearInterval(sendTimer); sendTimer = null; }
     }
 
     function startPolling(){
@@ -277,7 +390,6 @@
           const left       = (typeof data.left === 'number') ? data.left : null;
           const score      = (typeof data.score === 'number') ? data.score : null;
 
-          // Badge y progreso
           setBadge(level);
           spanTotal.textContent = total;
           spanIdx.textContent   = Math.min(idx, total);
@@ -285,7 +397,6 @@
           progBarra.style.width = pct + '%';
           progBarra.textContent = pct + '%';
 
-          // Letra actual + referencia lateral
           if(idx < total && current){
             spanNombre.textContent = current.toUpperCase();
             if(showRefs && level !== 3){
@@ -302,19 +413,17 @@
             if(level === 3 || levelDone){ panelRef.style.display = 'none'; }
           }
 
-          // Botones de nivel y acciones finales
           if(levelDone){
             accionesFin.style.display = '';
             if(level===1 || level===2){
               btnNext.style.display = '';
-              formGuardar.style.display = '';       // permitir guardar manual en L1/L2
+              formGuardar.style.display = '';
               notaAuto.style.display = 'none';
-              // Si no hay score en L1/L2, guarda 100 por defecto al enviar
               if(inputPuntaje && !inputPuntaje.value){ inputPuntaje.value = '100'; }
             }else{
               btnNext.style.display = 'none';
-              formGuardar.style.display = 'none';   // en LVL 3 se autoguarda
-              notaAuto.style.display = '';          // mostrar nota de autoguardado
+              formGuardar.style.display = 'none';
+              notaAuto.style.display = '';
             }
           }else{
             accionesFin.style.display = 'none';
@@ -322,14 +431,12 @@
             notaAuto.style.display = 'none';
           }
 
-          // Difícil (examen)
           if(level===3){
             panelExamen.style.display = '';
             btnReady.style.display = waiting ? '' : 'none';
             if(left !== null){ spanTiempo.textContent = left.toFixed(1); }
             if(score !== null){
               spanPuntaje.textContent = score.toFixed(1);
-              // Carga puntaje en hidden por si decides guardar manualmente (o para auditoría)
               if(inputPuntaje) inputPuntaje.value = String(Math.round(score));
             }
           }else{
@@ -353,11 +460,8 @@
         .catch(()=>{});
     });
 
-    // Asegura que si envías el form sin score, vaya 100 por defecto (L1/L2)
-    document.getElementById('formGuardarManual').addEventListener('submit', (e)=>{
-      if(inputPuntaje && !inputPuntaje.value){
-        inputPuntaje.value = '100';
-      }
+    document.getElementById('formGuardarManual').addEventListener('submit', ()=>{
+      if(inputPuntaje && !inputPuntaje.value){ inputPuntaje.value = '100'; }
     });
 
     // Eventos cámara
@@ -366,7 +470,6 @@
 
     window.addEventListener('load', ()=>{
       showOverlayMsg('Cámara apagada — presiona "Iniciar cámara"');
-      // placeholder inicial por si no hay estado aún
       const ph = "{{ url_for('static', filename='imagenes_abecedario/a.png') }}";
       imgRef.src = ph;
       imgRef.onerror = () => { imgRef.onerror=null; imgRef.src = PLACEHOLDER; };
