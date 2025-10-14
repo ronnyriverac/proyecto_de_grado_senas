@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>{{ 'Editar' if registro else 'Nuevo' }} registro — Salud</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    :root {
+      --bg:#0b0e14; --card:#151821; --muted:#9aa0aa; --border:#22273a; --fg:#e7e7e7;
+    }
+    html,body{height:100%}
+    body{background:var(--bg); color:var(--fg); margin:0; display:grid; place-items:center; padding:24px}
+    .panel{
+      width:100%; max-width:560px; background:var(--card); border:1px solid var(--border);
+      border-radius:16px; padding:20px;
+    }
+    label{color:#d1d5db}
+    .form-control, .form-select{
+      background:#0f131a; color:#e7e7e7; border-color:#2a3143;
+    }
+    .form-control:focus{background:#0f131a; border-color:#3b82f6; box-shadow:none}
+    .btn-primary{background:#111827; border-color:#111827}
+    .btn-secondary{background:#374151; border-color:#374151}
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <h1 class="h5 mb-3">{{ 'Editar' if registro else 'Nuevo' }} registro — Salud</h1>
+
+    <form method="post" class="d-grid gap-3">
+      <div>
+        <label class="form-label">Nombre</label>
+        <input class="form-control" name="nombre" required maxlength="120"
+               value="{{ registro.nombre if registro else '' }}">
+      </div>
+
+      <div>
+        <label class="form-label">Apellido</label>
+        <input class="form-control" name="apellido" required maxlength="120"
+               value="{{ registro.apellido if registro else '' }}">
+      </div>
+
+      <div>
+        <label class="form-label">Puntaje</label>
+        <input class="form-control" type="number" name="puntaje" min="0" max="100" step="1" required
+               value="{{ registro.puntaje if registro else 0 }}">
+        <div class="form-text text-secondary">Solo intentos del nivel Avanzado se guardan automáticamente.</div>
+      </div>
+
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary">Guardar</button>
+        <a class="btn btn-secondary" href="{{ url_for('salud.salud_list') }}">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</body>
+</html>

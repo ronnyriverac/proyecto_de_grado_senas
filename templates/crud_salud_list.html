@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Registros — Salud (CRUD)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+  <style>
+    :root{
+      --blue-600:#2563eb; --blue-700:#1d4ed8; --blue-100:#e6efff;
+      --ink:#0b2e4e; --muted:#6b7280; --bg:#f7fbff; --card:#fff; --border:#e8edf9;
+    }
+    body{min-height:100vh;background:
+      radial-gradient(1200px 800px at 70% 10%, rgba(13,110,253,.12), transparent),
+      radial-gradient(1000px 700px at 0% 100%, rgba(102,16,242,.10), transparent),
+      var(--bg);
+      color:var(--ink); display:flex; flex-direction:column}
+    .topbar{background:linear-gradient(180deg, #0b2e4e, #0a2742)}
+    .navbar-brand{color:#fff!important; font-weight:700}
+    .btn-outline-light{--bs-btn-color:#fff; --bs-btn-border-color:rgba(255,255,255,.5)}
+    .card-surface{background:var(--card); border:1px solid var(--border); border-radius:16px; box-shadow:0 8px 24px rgba(2,6,23,.08)}
+    .badge-soft{background:var(--blue-100); color:var(--blue-700); border:1px solid #d6e6ff}
+    table th, table td{vertical-align:middle}
+    thead th{user-select:none; cursor:pointer}
+    thead th .indicator{opacity:.25}
+    thead th.asc .indicator{transform:rotate(180deg); opacity:1}
+    thead th.desc .indicator{opacity:1}
+    .tools .form-control{background:#fff; color:var(--ink); border-color:var(--border)}
+    footer{color:#708090}
+  </style>
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav class="topbar">
+    <div class="container py-3 d-flex align-items-center justify-content-between">
+      <a class="navbar-brand" href="{{ url_for('inicio') }}">SignSync</a>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('inicio') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-house-door-fill me-1"></i> Inicio</a>
+        <a href="{{ url_for('seleccion') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-grid-3x3-gap-fill me-1"></i> Menú</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container flex-fill my-4">
+    <!-- Migas -->
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('inicio') }}">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('seleccion') }}">Seleccionar módulo</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Registros — Salud</li>
+      </ol>
+    </nav>
+
+    <div class="card-surface p-3 p-md-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
+        <div class="d-flex align-items-center gap-3">
+          <div>
+            <h2 class="h4 mb-0">Registros — Salud</h2>
+            <small class="text-secondary">Listado y acciones básicas</small>
+          </div>
+          <span class="badge badge-soft rounded-pill px-3 py-2">Rol: {{ rol_actual or '—' }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          {% if es_docente %}
+          <a href="{{ url_for('salud.salud_new') }}" class="btn btn-success btn-sm">
+            <i class="bi bi-plus-lg me-1"></i> Agregar registro
+          </a>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Herramientas -->
+      <div class="tools d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
+        <input id="filtro" type="search" class="form-control" placeholder="Buscar… (nombre, apellido, fecha)" style="max-width:420px">
+        <span class="badge badge-soft rounded-pill px-3 py-2">
+          <i class="bi bi-list-check me-1"></i> Filas visibles: <span id="contadorVisibles">0</span>
+        </span>
+      </div>
+
+      <div class="table-responsive">
+        <table id="tabla" class="table table-bordered table-hover table-striped align-middle mb-0">
+          <thead>
+            <tr>
+              <th class="sortable" data-col="0">ID <i class="bi bi-caret-up-fill indicator"></i></th>
+              <th class="sortable" data-col="1">Nombre <i class="bi bi-caret-up-fill indicator"></i></th>
+              <th class="sortable" data-col="2">Apellido <i class="bi bi-caret-up-fill indicator"></i></th>
+              <th class="sortable" data-col="3">Puntaje <i class="bi bi-caret-up-fill indicator"></i></th>
+              <th class="sortable" data-col="4">Fecha <i class="bi bi-caret-up-fill indicator"></i></th>
+              {% if es_docente %}<th>Acciones</th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in registros %}
+            <tr id="row-{{ r.id }}">
+              <td>{{ r.id }}</td>
+              <td>{{ r.nombre }}</td>
+              <td>{{ r.apellido }}</td>
+              <td>{{ r.puntaje }}</td>
+              <td>{{ r.fecha }}</td>
+              {% if es_docente %}
+              <td class="text-nowrap">
+                <a class="btn btn-sm btn-outline-primary me-1" href="{{ url_for('salud.salud_edit', rid=r.id) }}"><i class="bi bi-pencil-square me-1"></i> Editar</a>
+                <form action="{{ url_for('salud.salud_delete', rid=r.id) }}" method="post" style="display:inline" onsubmit="return confirm('¿Eliminar el registro #{{ r.id }}?');">
+                  <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash3 me-1"></i> Eliminar</button>
+                </form>
+              </td>
+              {% endif %}
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 6 if es_docente else 5 }}">No hay registros.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div id="estadoVacio" class="text-center text-secondary py-4" style="display:none;">
+        <i class="bi bi-inboxes" style="font-size:2rem;"></i>
+        <p class="mt-2 mb-0">No hay registros que coincidan con tu búsqueda.</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="container text-center py-4">
+    <small>© {{ 2025 }} SignSync — Proyecto académico Univalle SC</small>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    const filtro = document.getElementById('filtro');
+    const tabla = document.getElementById('tabla');
+    const tbody = tabla.getElementsByTagName('tbody')[0];
+    const ths = document.querySelectorAll('thead th.sortable');
+    const estadoVacio = document.getElementById('estadoVacio');
+    const contadorVisibles = document.getElementById('contadorVisibles');
+
+    function actualizarContadorVisibles(){
+      let visibles = 0;
+      for (const row of tbody.rows){ if(row.style.display !== 'none') visibles++; }
+      contadorVisibles.textContent = visibles;
+      estadoVacio.style.display = (visibles === 0) ? '' : 'none';
+    }
+    function normalizarNumero(txt){ const n = parseFloat(String(txt).replace(',', '.')); return isNaN(n) ? null : n; }
+    function posibleFecha(txt){ const t = Date.parse(txt); return isNaN(t) ? null : t; }
+
+    filtro.addEventListener('input', ()=>{
+      const q = filtro.value.toLowerCase().trim();
+      for (const row of tbody.rows){
+        const texto = row.innerText.toLowerCase();
+        row.style.display = texto.includes(q) ? '' : 'none';
+      }
+      actualizarContadorVisibles();
+    });
+
+    let orden = { col:null, dir:1 };
+    ths.forEach(th => th.addEventListener('click', ()=>{
+      const col = parseInt(th.dataset.col, 10);
+      if (orden.col === col){ orden.dir *= -1; } else { orden = {col, dir:1}; }
+      ths.forEach(t => t.classList.remove('asc','desc'));
+      th.classList.add(orden.dir === 1 ? 'asc' : 'desc');
+      const rows = Array.from(tbody.rows);
+      rows.sort((a,b)=>{
+        const A=a.cells[col].innerText.trim(), B=b.cells[col].innerText.trim();
+        const nA=normalizarNumero(A), nB=normalizarNumero(B);
+        if(nA!==null && nB!==null) return (nA-nB)*orden.dir;
+        const dA=posibleFecha(A), dB=posibleFecha(B);
+        if(dA!==null && dB!==null) return (dA-dB)*orden.dir;
+        return A.localeCompare(B)*orden.dir;
+      });
+      rows.forEach(r=>tbody.appendChild(r));
+      actualizarContadorVisibles();
+    }));
+
+    window.addEventListener('load', actualizarContadorVisibles);
+  </script>
+</body>
+</html>

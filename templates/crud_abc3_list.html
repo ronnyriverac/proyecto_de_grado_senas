@@ -1,86 +1,244 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="utf-8" />
-  <title>ABC3 – Registros</title>
+  <title>ABC3 — Registros</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
   <style>
-    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; padding:20px;}
-    table{border-collapse:collapse; width:100%;}
-    th,td{border:1px solid #e5e7eb; padding:10px; text-align:left;}
-    th{background:#f3f4f6;}
-    .actions a, .actions form button{margin-right:6px;}
-    .btn{display:inline-block; padding:8px 12px; border-radius:8px; text-decoration:none; border:1px solid #d1d5db;}
-    .btn-primary{background:#111827; color:#fff; border-color:#111827;}
-    .btn-danger{background:#b91c1c; color:#fff; border-color:#b91c1c;}
-    .header{display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;}
+    :root{ --blue-600:#2563eb; --blue-700:#1d4ed8; --blue-100:#e6efff; --yellow:#ffc107; --ink:#0b2e4e; --muted:#6b7280; --bg:#f7fbff; --card:#fff; --border:#e8edf9; }
+
+    body{
+      min-height:100vh;
+      background:
+        radial-gradient(1200px 800px at 70% 10%, rgba(37,99,235,.12), transparent),
+        radial-gradient(1000px 700px at 0% 100%, rgba(13,110,253,.12), transparent),
+        var(--bg);
+      color:var(--ink);
+      display:flex; flex-direction:column;
+    }
+
+    /* Topbar */
+    .topbar{ background:linear-gradient(90deg,var(--blue-600),var(--blue-700)); color:#fff; }
+    .topbar .navbar-brand{ color:#fff; font-weight:800; letter-spacing:.2px; }
+    .topbar .btn-outline-light{ --bs-btn-color:#fff; --bs-btn-border-color:rgba(255,255,255,.7); --bs-btn-hover-bg:#fff; --bs-btn-hover-color:#0b2e4e; }
+
+    .card-surface{ background:var(--card); border:1px solid var(--border); border-radius:18px; box-shadow:0 8px 24px rgba(2,6,23,.08); }
+
+    /* Tabla clara con header sticky */
+    .table thead th{ position:sticky; top:0; z-index:2; background:#fff; color:var(--ink); box-shadow:inset 0 -1px 0 var(--border), 0 1px 0 rgba(2,6,23,.03); }
+    .table-hover tbody tr:hover{ background:#f8fbff; }
+
+    .sortable{ cursor:pointer; user-select:none; white-space:nowrap; }
+    .sortable .indicator{ opacity:.35; margin-left:.25rem; transition:transform .12s ease, opacity .12s ease; }
+    .sortable.asc .indicator{ opacity:1; transform:rotate(180deg); }
+
+    .badge-soft{ background:var(--blue-100); border:1px solid var(--border); color:var(--blue-700); }
+
+    .tools .form-control{ background:#fff; color:var(--ink); border-color:var(--border); }
+    footer{ color:#708090; }
   </style>
 </head>
 <body>
-<div class="header">
-  <h1>Registros ABC3</h1>
-  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-    <a class="btn" href="{{ url_for('abc3.pagina_abc3') }}">Volver a ABC3</a>
 
-    {% if 'usuario' in session and (session['usuario'].get('rol','').lower() == 'docente') %}
-      <a class="btn btn-primary" href="{{ url_for('abc3.abc3_new') }}">+ Nuevo</a>
+  <!-- NAV -->
+  <nav class="topbar">
+    <div class="container py-3 d-flex align-items-center justify-content-between">
+      <a class="navbar-brand" href="{{ url_for('inicio') }}">SignSync</a>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('inicio') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-house-door-fill me-1"></i> Inicio</a>
+        <a href="{{ url_for('seleccion') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-grid-3x3-gap-fill me-1"></i> Menú</a>
+      </div>
+    </div>
+  </nav>
 
-      <!-- Filtros + Export -->
-      <form action="/abc3/export.csv" method="get" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-        <label style="font-size:12px; color:#555">Desde
-          <input type="date" name="desde" style="padding:6px; border-radius:6px; border:1px solid #d1d5db;">
-        </label>
-        <label style="font-size:12px; color:#555">Hasta
-          <input type="date" name="hasta" style="padding:6px; border-radius:6px; border:1px solid #d1d5db;">
-        </label>
-        <label style="font-size:12px; color:#555">Min
-          <input type="number" name="min" min="0" max="100" style="width:80px; padding:6px; border-radius:6px; border:1px solid #d1d5db;">
-        </label>
-        <label style="font-size:12px; color:#555">Max
-          <input type="number" name="max" min="0" max="100" style="width:80px; padding:6px; border-radius:6px; border:1px solid #d1d5db;">
-        </label>
+  <main class="container flex-fill my-4">
+    <!-- Migas -->
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('inicio') }}">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('seleccion') }}">Seleccionar módulo</a></li>
+        <li class="breadcrumb-item active" aria-current="page">ABC3 — Registros</li>
+      </ol>
+    </nav>
 
-        <button class="btn" type="submit" title="Descargar CSV">⬇️ Exportar CSV</button>
-        <button class="btn" type="submit" title="Descargar Excel"
-                formaction="/abc3/export.xlsx">🧾 Exportar Excel</button>
-      </form>
-    {% endif %}
-  </div>
-</div>
-  <table>
-    <thead>
-      <tr>
-        <th>ID</th>
-        <th>Nombre</th>
-        <th>Apellido</th>
-        <th>Puntaje</th>
-        <th>Fecha</th>
-        {% if 'usuario' in session and (session['usuario'].get('rol','').lower() == 'docente') %}
-        <th>Acciones</th>
-        {% endif %}
-      </tr>
-    </thead>
-    <tbody>
-      {% for r in registros %}
-      <tr>
-        <td>{{ r.id }}</td>
-        <td>{{ r.nombre }}</td>
-        <td>{{ r.apellido }}</td>
-        <td>{{ r.puntaje }}</td>
-        <td>{{ r.fecha }}</td>
-        {% if 'usuario' in session and (session['usuario'].get('rol','').lower() == 'docente') %}
-        <td class="actions">
-          <a class="btn" href="{{ url_for('abc3.abc3_edit', rid=r.id) }}">Editar</a>
-          <form action="{{ url_for('abc3.abc3_delete', rid=r.id) }}" method="post" style="display:inline;">
-            <button class="btn btn-danger" onclick="return confirm('¿Eliminar registro {{ r.id }}?')">Eliminar</button>
-          </form>
-        </td>
-        {% endif %}
-      </tr>
-      {% else %}
-      <tr><td colspan="6">Sin registros.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+    <div class="card-surface p-3 p-md-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
+        <div class="d-flex align-items-center gap-3">
+          <div>
+            <h2 class="h4 mb-0">Registros ABC3</h2>
+            <small class="text-secondary">Listado y acciones básicas</small>
+          </div>
+          {% if 'usuario' in session %}
+            {% set _rol = (session['usuario'].get('rol','') or '')|lower %}
+            <span class="badge badge-soft rounded-pill px-3 py-2">Rol: {{ _rol or '—' }}</span>
+          {% endif %}
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('abc3.pagina_abc3') }}"><i class="bi bi-arrow-left-circle me-1"></i> Volver a ABC3</a>
+
+          {% if 'usuario' in session and (session['usuario'].get('rol','')|lower == 'docente') %}
+            <a class="btn btn-success btn-sm" href="{{ url_for('abc3.abc3_new') }}"><i class="bi bi-plus-lg me-1"></i> Nuevo</a>
+          {% endif %}
+
+          <button id="btnCsv" class="btn btn-primary btn-sm"><i class="bi bi-download me-1"></i> CSV (visibles)</button>
+          <button id="btnXlsx" class="btn btn-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i> Excel (visibles)</button>
+          <a class="btn btn-outline-success btn-sm" href="{{ url_for('abc3.abc3_export_xlsx') }}"><i class="bi bi-filetype-xlsx me-1"></i> Excel (todas)</a>
+        </div>
+      </div>
+
+      <div class="tools d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
+        <input id="filtro" type="search" class="form-control" placeholder="Buscar… (nombre, apellido, fecha)">
+        <div class="d-flex gap-2">
+          <span class="badge badge-soft rounded-pill px-3 py-2">
+            <i class="bi bi-list-check me-1"></i> Filas visibles: <span id="contadorVisibles">0</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table id="tabla" class="table table-bordered table-hover table-striped align-middle mb-0">
+          <thead>
+            <tr>
+              <th class="sortable" data-col="0">ID <i class="bi bi-caret-up-fill indicator"></i></th>
+              <th class="sortable" data-col="1">Nombre <i class="bi bi-caret-up-fill indicator"></i></th>
+              <th class="sortable" data-col="2">Apellido <i class="bi bi-caret-up-fill indicator"></i></th>
+              <th class="sortable" data-col="3">Puntaje <i class="bi bi-caret-up-fill indicator"></i></th>
+              <th class="sortable" data-col="4">Fecha <i class="bi bi-caret-up-fill indicator"></i></th>
+              {% if 'usuario' in session and (session['usuario'].get('rol','')|lower == 'docente') %}
+                <th>Acciones</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in registros %}
+            <tr id="row-{{ r.id }}">
+              <td>{{ r.id }}</td>
+              <td>{{ r.nombre }}</td>
+              <td>{{ r.apellido }}</td>
+              <td>{{ r.puntaje }}</td>
+              <td>{{ r.fecha }}</td>
+              {% if 'usuario' in session and (session['usuario'].get('rol','')|lower == 'docente') %}
+              <td class="text-nowrap">
+                <a class="btn btn-sm btn-outline-primary me-1" href="{{ url_for('abc3.abc3_edit', rid=r.id) }}"><i class="bi bi-pencil-square me-1"></i> Editar</a>
+                <form action="{{ url_for('abc3.abc3_delete', rid=r.id) }}" method="post" style="display:inline" onsubmit="return confirm('¿Eliminar registro #{{ r.id }}?');">
+                  <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash3 me-1"></i> Eliminar</button>
+                </form>
+              </td>
+              {% endif %}
+            </tr>
+            {% else %}
+            <tr><td colspan="6">Sin registros.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Estado vacío -->
+      <div id="estadoVacio" class="text-center text-secondary py-4" style="display:none;">
+        <i class="bi bi-inboxes" style="font-size:2rem;"></i>
+        <p class="mt-2 mb-0">No hay registros que coincidan con tu búsqueda.</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="container text-center py-4">
+    <small>© {{ 2025 }} SignSync — Proyecto académico Univalle SC</small>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    const filtro = document.getElementById('filtro');
+    const tabla = document.getElementById('tabla');
+    const tbody = tabla.getElementsByTagName('tbody')[0];
+    const ths = document.querySelectorAll('thead th.sortable');
+    const estadoVacio = document.getElementById('estadoVacio');
+    const contadorVisibles = document.getElementById('contadorVisibles');
+
+    function actualizarContadorVisibles(){
+      let visibles = 0;
+      for (const row of tbody.rows){ if (row.style.display !== 'none') visibles++; }
+      contadorVisibles.textContent = visibles;
+      estadoVacio.style.display = visibles === 0 ? '' : 'none';
+    }
+
+    function normalizarNumero(txt){ const n = parseFloat(String(txt).replace(',','.')); return isNaN(n) ? null : n; }
+    function posibleFecha(txt){ const t = Date.parse(txt); return isNaN(t) ? null : t; }
+
+    filtro.addEventListener('input', () => {
+      const q = filtro.value.toLowerCase().trim();
+      for (const row of tbody.rows) {
+        const texto = row.innerText.toLowerCase();
+        row.style.display = texto.includes(q) ? '' : 'none';
+      }
+      actualizarContadorVisibles();
+    });
+
+    let orden = { col: null, dir: 1 };
+    ths.forEach(th => th.addEventListener('click', () => {
+      const col = parseInt(th.dataset.col, 10);
+      if (orden.col === col) { orden.dir *= -1; } else { orden = { col, dir: 1 }; }
+      ths.forEach(t => t.classList.remove('asc', 'desc'));
+      th.classList.add(orden.dir === 1 ? 'asc' : 'desc');
+
+      const rows = Array.from(tbody.rows);
+      rows.sort((a,b) => {
+        const A = a.cells[col].innerText.trim();
+        const B = b.cells[col].innerText.trim();
+        const nA = normalizarNumero(A), nB = normalizarNumero(B);
+        if (nA !== null && nB !== null) return (nA - nB) * orden.dir;
+        const dA = posibleFecha(A), dB = posibleFecha(B);
+        if (dA !== null && dB !== null) return (dA - dB) * orden.dir;
+        return A.localeCompare(B) * orden.dir;
+      });
+      rows.forEach(r => tbody.appendChild(r));
+      actualizarContadorVisibles();
+    }));
+
+    // Export CSV (visibles)
+    document.getElementById('btnCsv').addEventListener('click', () => {
+      let csv = [];
+      const headers = Array.from(tabla.tHead.rows[0].cells).map(th => '"' + th.innerText.replaceAll('"','""') + '"');
+      csv.push(headers.join(','));
+      for (const row of tbody.rows) {
+        if (row.style && row.style.display === 'none') continue;
+        const cells = Array.from(row.cells).map(td => { const t = td.innerText.replaceAll('"','""'); return '"' + t + '"'; });
+        csv.push(cells.join(','));
+      }
+      const BOM = '\ufeff';
+      const blob = new Blob([BOM + csv.join('\n')], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'registros_abc3.csv';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    // Export Excel (visibles) — requiere que tu endpoint acepte {ids: []}
+    document.getElementById('btnXlsx').addEventListener('click', async () => {
+      const idsVisibles = [];
+      for (const row of tbody.querySelectorAll('tr')) {
+        if (row.style.display !== 'none') {
+          const id = (row.id || '').replace('row-','').trim();
+          if (id) idsVisibles.push(id);
+        }
+      }
+      try{
+        const res = await fetch("{{ url_for('abc3.abc3_export_xlsx') }}", {
+          method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ids: idsVisibles })
+        });
+        if(!res.ok) throw new Error('HTTP '+res.status);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = 'registros_abc3.xlsx';
+        document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      }catch(e){ alert('No se pudo exportar a Excel (visibles). Revisa la consola.'); console.error(e); }
+    });
+
+    window.addEventListener('load', actualizarContadorVisibles);
+  </script>
 </body>
 </html>

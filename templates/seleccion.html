@@ -1,66 +1,270 @@
 <!DOCTYPE html>
 <html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Seleccionar Módulo — Plataforma LSB</title>
 
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Seleccionar Módulo — SignSync</title>
+
+  <!-- Bootstrap 5 -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Bootstrap Icons -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
 
   <style>
-    body{
-      min-height:100vh;
-      background: radial-gradient(1200px 800px at 70% 10%, rgba(13, 110, 253, .25), transparent),
-                  radial-gradient(1000px 700px at 0% 100%, rgba(102, 16, 242, .25), transparent),
-                  #0b0e14;
-      color:#e7e7e7;
-      display:flex; flex-direction:column;
+    :root {
+      --blue-600: #2563eb;
+      /* azul principal (como 2da imagen) */
+      --blue-700: #1d4ed8;
+      /* hover */
+      --blue-100: #e6efff;
+      /* fondos suaves */
+      --ink: #0b2e4e;
+      /* texto oscuro */
+      --yellow: #ffc107;
+      /* botón acento */
+      --teal: #1cc8ee;
+      /* badges */
+      --card: #ffffff;
+      /* cards claras */
+      --muted: #6b7280;
+      /* texto secundario */
+      --bg: #f7fbff;
+      /* fondo general */
     }
-    .card-surface{
-      background: rgba(20,23,31,.9);
-      border:1px solid rgba(255,255,255,.08);
-      border-radius:18px;
-      box-shadow:0 12px 30px rgba(0,0,0,.35);
+
+    html,
+    body {
+      height: 100%
     }
-    .btn-modulo{
-      width:100%; padding:18px; font-size:1.05rem; font-weight:600;
-      border-radius:12px; border:none; transition:transform .15s ease-in-out;
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(1200px 800px at 70% 10%, rgba(37, 99, 235, .12), transparent),
+        radial-gradient(1000px 700px at 0% 100%, rgba(13, 110, 253, .12), transparent),
+        var(--bg);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
     }
-    .btn-modulo:hover{ transform: translateY(-1px); }
-    .btn-abecedario   { background: linear-gradient(135deg,#0d6efd,#0b5ed7); color:#fff; }
-    .btn-entrenamiento{ background: linear-gradient(135deg,#198754,#157347); color:#fff; }
-    .btn-resultados   { background: linear-gradient(135deg,#dc3545,#bb2d3b); color:#fff; }
-    .btn-crud         { background: linear-gradient(135deg,#6f42c1,#59359a); color:#fff; }
-    /* NUEVOS estilos */
-    .btn-saludos      { background: linear-gradient(135deg,#0dcaf0,#20c997); color:#fff; }
-    .btn-salud        { background: linear-gradient(135deg,#ff7a59,#ff4d6d); color:#fff; } /* Salud */
-    /* NUEVO: ABC2 */
-    .btn-abc2         { background: linear-gradient(135deg,#845ef7,#22b8cf); color:#fff; }
-    /* NUEVO: ABC3 */
-    .btn-abc3         { background: linear-gradient(135deg,#f59f00,#e8590c); color:#fff; }
-    .badge-role{
-      background:rgba(255,255,255,.08);
-      border:1px solid rgba(255,255,255,.12);
-      color:#e7e7e7; border-radius:999px; padding:.35rem .75rem; font-size:.85rem;
+
+    /* Topbar */
+    .topbar {
+      background: linear-gradient(90deg, var(--blue-600), var(--blue-700));
+      color: #fff;
     }
-    footer{ color:#9aa0a6; }
+
+    .brand {
+      font-weight: 800;
+      letter-spacing: .2px;
+    }
+
+    .chip {
+      background: rgba(255, 255, 255, .16);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, .25);
+      border-radius: 999px;
+      padding: .35rem .75rem;
+      font-size: .85rem;
+    }
+
+    /* Layout principal: contenido + sidebar */
+    .dash {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: 1fr 320px;
+    }
+
+    @media (max-width: 1100px) {
+      .dash {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Tarjetas de módulo (estilo Schoology) */
+    .grid-mods {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(190px, 1fr));
+      gap: 18px;
+    }
+
+    @media (max-width: 1400px) {
+      .grid-mods {
+        grid-template-columns: repeat(3, minmax(190px, 1fr));
+      }
+    }
+
+    @media (max-width: 900px) {
+      .grid-mods {
+        grid-template-columns: repeat(2, minmax(190px, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      .grid-mods {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .mod-card {
+      border: none;
+      border-radius: 16px;
+      overflow: hidden;
+      background: var(--card);
+      box-shadow: 0 8px 24px rgba(2, 6, 23, .08);
+      transition: transform .18s ease, box-shadow .18s ease;
+    }
+
+    .mod-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 30px rgba(2, 6, 23, .12);
+    }
+
+    .mod-cover {
+      height: 120px;
+      background: linear-gradient(135deg, var(--blue-600), #0ea5e9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+    }
+
+    .mod-cover i {
+      font-size: 38px;
+    }
+
+    .mod-body {
+      padding: 14px 14px 12px;
+    }
+
+    .mod-title {
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .mod-meta {
+      font-size: .85rem;
+      color: var(--muted);
+    }
+
+    .mod-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .btn-go {
+      flex: 1;
+      border-radius: 10px;
+      border: 1px solid var(--blue-600);
+      color: #fff;
+      background: var(--blue-600);
+    }
+
+    .btn-go:hover {
+      background: var(--blue-700);
+      border-color: var(--blue-700);
+    }
+
+    .btn-secondary-ghost {
+      flex: 1;
+      border-radius: 10px;
+      border: 1px dashed #c6d2ff;
+      color: var(--blue-600);
+      background: #fff;
+    }
+
+    /* Sidebar widgets */
+    .widget {
+      background: #fff;
+      border: 1px solid #e8edf9;
+      border-radius: 16px;
+      box-shadow: 0 6px 18px rgba(2, 6, 23, .06);
+    }
+
+    .widget h6 {
+      margin: 0 0 6px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .widget small {
+      color: var(--muted);
+    }
+
+    /* Calendario mini */
+    .calendar {
+      padding: 16px;
+    }
+
+    .cal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+    }
+
+    .cal-cell {
+      aspect-ratio: 1/1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: .9rem;
+      border-radius: 10px;
+    }
+
+    .cal-cell.muted {
+      color: #b0b7c3;
+    }
+
+    .cal-cell.today {
+      background: var(--yellow);
+      color: #000;
+      font-weight: 800;
+    }
+
+    /* To-do */
+    .todo li+li {
+      border-top: 1px dashed #e4eaf6;
+    }
+
+    /* Botón acento grande (amarillo) */
+    .accent-btn {
+      background: var(--yellow);
+      color: #000;
+      border: none;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    .accent-btn:hover {
+      filter: brightness(.98);
+    }
+
+    footer {
+      color: #708090;
+    }
   </style>
 </head>
-<body>
 
+<body>
   <!-- NAV -->
-  <nav class="navbar navbar-dark">
-    <div class="container py-3 d-flex align-items-center justify-content-between">
-      <a class="navbar-brand fw-bold" href="{{ url_for('inicio') }}">Plataforma LSB</a>
+  <nav class="topbar py-3">
+    <div class="container d-flex align-items-center justify-content-between">
+      <a class="navbar-brand text-white brand" href="{{ url_for('inicio') }}">SignSync</a>
       <div class="d-flex align-items-center gap-2">
         {% set u = session.get('usuario') or {} %}
         {% set nombre = (u.get('nombre') or 'Usuario') %}
         {% set rol = ((u.get('rol') or 'estudiante')|lower) %}
-        <span class="badge-role">
-          <i class="bi bi-person-badge me-1"></i>{{ nombre }} — {{ rol|title }}
-        </span>
-        <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
+        <span class="chip"><i class="bi bi-person-circle me-1"></i>{{ nombre }} — {{ rol|title }}</span>
+        <a href="{{ url_for('logout') }}" class="btn btn-light btn-sm rounded-pill">
           <i class="bi bi-box-arrow-right me-1"></i> Salir
         </a>
       </div>
@@ -68,111 +272,282 @@
   </nav>
 
   <main class="container flex-fill my-4">
-    <nav aria-label="breadcrumb">
-      <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{{ url_for('inicio') }}">Inicio</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Seleccionar módulo</li>
-      </ol>
-    </nav>
+    <div class="dash">
+      <!-- ================== COLUMNA IZQUIERDA ================== -->
+      <section>
+        <div class="d-flex align-items-end justify-content-between mb-3">
+          <div>
+            <h2 class="fw-bolder mb-0">Dashboard</h2>
+            <small class="text-secondary">Selecciona el módulo con el que deseas trabajar.</small>
+          </div>
+          <a class="btn accent-btn px-3" href="{{ url_for('seleccion') }}"><i class="bi bi-grid-3x3-gap me-1"></i>
+            Menú</a>
+        </div>
 
-    <!-- ================= ESTUDIANTE ================= -->
-    {% if rol == 'estudiante' %}
-    <div class="row justify-content-center">
-      <div class="col-lg-7 col-md-9">
-        <div class="card-surface p-5 text-center">
-          <h2 class="fw-bold mb-3">🧭 Selecciona un módulo</h2>
-          <p class="text-secondary mb-4">Elige un módulo de aprendizaje.</p>
-          <div class="d-grid gap-3">
-            <a href="{{ url_for('modulo_abecedario') }}" class="btn btn-modulo btn-abecedario">
-              <i class="bi bi-alphabet me-2"></i> Abecedario
-            </a>
+        <!-- ================= ESTUDIANTE ================= -->
+        {% if rol == 'estudiante' %}
+        <h5 class="mb-2 text-secondary">Tus módulos</h5>
+        <div class="grid-mods">
+          <!-- Abecedario -->
+          <article class="card mod-card">
+            <div class="mod-cover"><i class="bi bi-alphabet"></i></div>
+            <div class="mod-body">
+              <h3 class="mod-title">Abecedario</h3>
+              <div class="mod-meta">Módulo de práctica</div>
+              <div class="mod-actions">
+                <a href="{{ url_for('abecedario.pagina_abecedario') }}" class="btn btn-go">Abrir</a>
+                <a class="btn btn-secondary-ghost"
+                  href="{{ url_for('abecedario.ver_registros_abecedario') }}">Registros</a>
+              </div>
+            </div>
+          </article>
 
-            <!-- NUEVO: ABC2 (solo visualización de lo entrenado en ABC2.csv) -->
-            <a href="{{ url_for('abc2.pagina_abc2') }}" class="btn btn-modulo btn-abc2">
-              <i class="bi bi-123 me-2"></i> ABC2 (solo visualización)
-            </a>
+          <!-- ABC2 (solo visualización) -->
+          <article class="card mod-card">
+            <div class="mod-cover" style="background:linear-gradient(135deg,#845ef7,#22b8cf)"><i class="bi bi-123"></i>
+            </div>
+            <div class="mod-body">
+              <h3 class="mod-title">ABC2</h3>
+              <div class="mod-meta">Solo visualización</div>
+              <div class="mod-actions">
+                <a href="{{ url_for('abc2.pagina_abc2') }}" class="btn btn-go">Abrir</a>
+                <a class="btn btn-secondary-ghost" href="{{ url_for('abc2.abc2_list') }}">Registros</a>
+              </div>
+            </div>
+          </article>
 
-            <!-- NUEVO: ABC3 (solo visualización de lo entrenado en ABC3.csv) -->
-            <a href="{{ url_for('abc3.pagina_abc3') }}" class="btn btn-modulo btn-abc3">
-              <i class="bi bi-123 me-2"></i> ABC3 (solo visualización)
-            </a>
+          <!-- ABC3 (solo visualización) -->
+          <article class="card mod-card">
+            <div class="mod-cover" style="background:linear-gradient(135deg,#f59f00,#e8590c)"><i
+                class="bi bi-collection"></i></div>
+            <div class="mod-body">
+              <h3 class="mod-title">ABC3</h3>
+              <div class="mod-meta">Solo visualización</div>
+              <div class="mod-actions">
+                <a href="{{ url_for('abc3.pagina_abc3') }}" class="btn btn-go">Abrir</a>
+                <a class="btn btn-secondary-ghost" href="{{ url_for('abc3.abc3_list') }}">Registros</a>
+              </div>
+            </div>
+          </article>
 
-            <!-- Saludos por sílabas -->
-            <a href="{{ url_for('saludos.pagina_saludos') }}" class="btn btn-modulo btn-saludos">
-              <i class="bi bi-hand-index-thumb me-2"></i> Saludos (HO + LA → HOLA)
-            </a>
-            <!-- NUEVO: Salud (solo mostrar lo entrenado) -->
-            <a href="{{ url_for('salud.pagina_salud') }}" class="btn btn-modulo btn-salud">
-              <i class="bi bi-heart-pulse me-2"></i> Salud (palabras entrenadas)
-            </a>
+          <!-- Saludos -->
+          <article class="card mod-card">
+            <div class="mod-cover" style="background:linear-gradient(135deg,#06b6d4,#34d399)"><i
+                class="bi bi-hand-index-thumb"></i></div>
+            <div class="mod-body">
+              <h3 class="mod-title">Saludos</h3>
+              <div class="mod-meta">HO + LA → HOLA</div>
+              <div class="mod-actions">
+                <a href="{{ url_for('saludos.pagina_saludos') }}" class="btn btn-go">Abrir</a>
+                <a class="btn btn-secondary-ghost" href="{{ url_for('saludos.saludos_list') if false else '#' }}"
+                  onclick="return false;">Referencia</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- Salud -->
+          <article class="card mod-card">
+            <div class="mod-cover" style="background:linear-gradient(135deg,#ff7a59,#ff4d6d)"><i
+                class="bi bi-heart-pulse"></i></div>
+            <div class="mod-body">
+              <h3 class="mod-title">Salud</h3>
+              <div class="mod-meta">Palabras entrenadas</div>
+              <div class="mod-actions">
+                <a href="{{ url_for('salud.pagina_salud') }}" class="btn btn-go">Abrir</a>
+                <a class="btn btn-secondary-ghost" href="#" onclick="return false;">Referencia</a>
+              </div>
+            </div>
+          </article>
+        </div>
+        {% endif %}
+
+        <!-- ================= DOCENTE ================= -->
+        {% if rol == 'docente' %}
+        <h5 class="mt-3 mb-2 text-secondary">Herramientas para docente</h5>
+        <div class="grid-mods">
+          <article class="card mod-card">
+            <div class="mod-cover"><i class="bi bi-table"></i></div>
+            <div class="mod-body">
+              <h3 class="mod-title">Registros — Abecedario</h3>
+              <div class="mod-meta">Lectura y exportación</div>
+              <div class="mod-actions">
+                <a href="{{ url_for('abecedario.ver_registros_abecedario') }}" class="btn btn-go">Abrir</a>
+                <a class="btn btn-secondary-ghost" href="{{ url_for('abecedario.ab_list') }}">CRUD</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card mod-card">
+            <div class="mod-cover" style="background:linear-gradient(135deg,#06b6d4,#34d399)">
+              <i class="bi bi-hand-index-thumb"></i>
+            </div>
+            <div class="mod-body">
+              <h3 class="mod-title">Registros — Saludos</h3>
+              <div class="mod-meta">HO + LA → HOLA</div>
+              <div class="mod-actions">
+                <a href="/ver_registros_saludos" class="btn btn-go">Abrir</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card mod-card">
+            <div class="mod-cover" style="background:linear-gradient(135deg,#845ef7,#22b8cf)">
+              <i class="bi bi-123"></i>
+            </div>
+            <div class="mod-body">
+              <h3 class="mod-title">Registros — ABC2</h3>
+              <div class="mod-meta">Solo visualización / CRUD</div>
+              <div class="mod-actions">
+                <a href="/abc2/list" class="btn btn-go">Abrir</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card mod-card">
+            <div class="mod-cover" style="background:linear-gradient(135deg,#f59f00,#e8590c)">
+              <i class="bi bi-collection"></i>
+            </div>
+            <div class="mod-body">
+              <h3 class="mod-title">Registros — ABC3</h3>
+              <div class="mod-meta">Solo visualización / CRUD</div>
+              <div class="mod-actions">
+                <a href="/abc3/list" class="btn btn-go">Abrir</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card mod-card">
+            <div class="mod-cover" style="background:linear-gradient(135deg,#ff7a59,#ff4d6d)">
+              <i class="bi bi-heart-pulse"></i>
+            </div>
+            <div class="mod-body">
+              <h3 class="mod-title">Registros — Salud</h3>
+              <div class="mod-meta">Palabras entrenadas</div>
+              <div class="mod-actions">
+                <a href="/salud/list" class="btn btn-go">Abrir</a>
+              </div>
+            </div>
+          </article>
+        </div>
+        {% endif %}
+
+        <!-- ================= SERVICIO ================= -->
+        {% if rol == 'servicio' %}
+        <h5 class="mt-3 mb-2 text-secondary">Soporte técnico</h5>
+        <div class="grid-mods">
+          <article class="card mod-card">
+            <div class="mod-cover" style="background:linear-gradient(135deg,#198754,#157347)"><i
+                class="bi bi-bullseye"></i></div>
+            <div class="mod-body">
+              <h3 class="mod-title">Entrenamiento</h3>
+              <div class="mod-meta">Estáticas y movimiento</div>
+              <div class="mod-actions">
+                <a href="{{ url_for('entrenar') }}" class="btn btn-go">Abrir</a>
+                <a class="btn btn-secondary-ghost" href="#" onclick="return false;">Guía</a>
+              </div>
+            </div>
+          </article>
+        </div>
+        {% endif %}
+
+        {% if rol not in ['estudiante','docente','servicio'] %}
+        <div class="alert alert-warning mt-3"><strong>Rol no reconocido.</strong> Vuelve a iniciar sesión o contacta al
+          administrador.</div>
+        {% endif %}
+      </section>
+
+      <!-- ================== SIDEBAR DERECHA ================== -->
+      <aside class="d-flex flex-column gap-3">
+        <!-- Widget usuario -->
+        <div class="widget p-3">
+          <div class="d-flex align-items-center gap-3">
+            <div class="rounded-circle d-flex align-items-center justify-content-center"
+              style="width:48px;height:48px;background:var(--blue-100); color:var(--blue-600)"><i
+                class="bi bi-person-fill"></i></div>
+            <div>
+              <h6 class="mb-0">Hola, {{ nombre }}</h6>
+              <small>Rol: {{ rol|title }}</small>
+            </div>
+          </div>
+          <div class="mt-3 d-grid">
+            <a href="{{ url_for('inicio') }}" class="btn btn-sm btn-outline-primary rounded-pill">Ir al inicio</a>
           </div>
         </div>
-      </div>
-    </div>
-    {% endif %}
 
-    <!-- ================= DOCENTE ================= -->
-    {% if rol == 'docente' %}
-    <div class="row justify-content-center">
-      <div class="col-lg-6 col-md-8">
-        <div class="card-surface p-5 text-center">
-          <h2 class="fw-bold mb-3">📊 Tablas & CRUD</h2>
-          <p class="text-secondary mb-4">Consulta y administra registros del módulo Abecedario.</p>
-          <div class="d-grid gap-3">
-            <a href="{{ url_for('abecedario.ver_registros_abecedario') }}" class="btn btn-modulo btn-abecedario">
-              <i class="bi bi-table me-2"></i> Registros — Abecedario (lectura)
-            </a>
-            <a href="{{ url_for('ver_resultados') }}" class="btn btn-modulo btn-resultados">
-              <i class="bi bi-clipboard2-check me-2"></i> Registros — Completos (lectura)
-            </a>
-            <a href="{{ url_for('abecedario.ab_list') }}" class="btn btn-modulo btn-crud">
-              <i class="bi bi-wrench-adjustable-circle me-2"></i> Panel CRUD — Abecedario
-            </a>
+        <!-- Calendario -->
+        <div class="widget calendar">
+          <div class="cal-header">
+            <h6 class="mb-0"><i class="bi bi-calendar3 me-1"></i><span id="calTitle">Calendario</span></h6>
+            <small id="calSub" class="text-secondary"></small>
           </div>
-          <p class="text-secondary small mt-4 mb-0">
-            El panel CRUD permite crear, editar y eliminar registros del módulo Abecedario.
-          </p>
+          <div class="cal-grid" id="calGrid"></div>
         </div>
-      </div>
-    </div>
-    {% endif %}
 
-    <!-- ================= SERVICIO ================= -->
-    {% if rol == 'servicio' %}
-    <div class="row justify-content-center">
-      <div class="col-lg-6 col-md-8">
-        <div class="card-surface p-5 text-center">
-          <h2 class="fw-bold mb-3">🛠️ Entrenamiento</h2>
-          <p class="text-secondary mb-4">Acceso técnico para capturar y etiquetar datos.</p>
-          <div class="d-grid gap-3">
-            <a href="{{ url_for('entrenar') }}" class="btn btn-modulo btn-entrenamiento">
-              <i class="bi bi-bullseye me-2"></i> Entrenamiento (estáticas y movimiento)
-            </a>
+        <!-- To-do -->
+        <div class="widget p-3">
+          <h6 class="mb-1"><i class="bi bi-check2-square me-1"></i>To‑do</h6>
+          <ul class="list-unstyled todo mb-2">
+            <li class="py-2 d-flex align-items-center justify-content-between">
+              <span class="text-secondary">Revisar registros recientes</span>
+              <span class="badge text-bg-light text-dark">Hoy</span>
+            </li>
+            <li class="py-2 d-flex align-items-center justify-content-between">
+              <span class="text-secondary">Practicar 10 señales</span>
+              <span class="badge text-bg-light text-dark">Esta semana</span>
+            </li>
+          </ul>
+          <div class="d-grid"><a class="btn btn-sm accent-btn" href="#" onclick="return false;">Crear recordatorio</a>
           </div>
         </div>
-      </div>
-    </div>
-    {% endif %}
 
-    {% if rol not in ['estudiante','docente','servicio'] %}
-    <div class="row justify-content-center">
-      <div class="col-lg-6 col-md-8">
-        <div class="card-surface p-5 text-center">
-          <h2 class="fw-bold mb-3">Rol no reconocido</h2>
-          <p class="text-secondary">Vuelve a iniciar sesión o contacta al administrador.</p>
-          <a class="btn btn-outline-light" href="{{ url_for('logout') }}">
-            <i class="bi bi-box-arrow-right me-1"></i> Salir
-          </a>
+        <!-- Anuncios -->
+        <div class="widget p-3">
+          <h6 class="mb-1"><i class="bi bi-megaphone me-1"></i>Anuncios</h6>
+          <small class="d-block text-secondary">Sin anuncios nuevos.</small>
         </div>
-      </div>
+      </aside>
     </div>
-    {% endif %}
   </main>
 
   <footer class="container text-center py-4">
-    <small>© {{ 2025 }} Plataforma LSB — Proyecto académico Univalle SC</small>
+    <small>© {{ 2025 }} SignSync — Proyecto académico Univalle SC</small>
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    // ==== Calendario mini (mes actual) ====
+    (function () {
+      const grid = document.getElementById('calGrid');
+      const title = document.getElementById('calTitle');
+      const sub = document.getElementById('calSub');
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = now.getMonth();
+      const first = new Date(y, m, 1);
+      const startDow = (first.getDay() + 6) % 7; // lunes=0
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+      title.textContent = `Calendario — ${months[m]} ${y}`;
+      sub.textContent = now.toLocaleDateString('es-ES', { weekday: 'long' });
+
+      // cabecera: L M X J V S D
+      const wk = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+      wk.forEach(d => { const el = document.createElement('div'); el.className = 'cal-cell muted fw-semibold'; el.textContent = d; grid.appendChild(el); });
+
+      // celdas en blanco
+      for (let i = 0; i < startDow; i++) { const c = document.createElement('div'); c.className = 'cal-cell muted'; c.textContent = ''; grid.appendChild(c); }
+
+      // días
+      for (let d = 1; d <= daysInMonth; d++) {
+        const c = document.createElement('div');
+        c.className = 'cal-cell';
+        c.textContent = d;
+        if (d === now.getDate()) c.classList.add('today');
+        grid.appendChild(c);
+      }
+    })();
+  </script>
 </body>
+
 </html>

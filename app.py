@@ -21,6 +21,7 @@ import requests
 import secrets
 from flask import Flask, session, request, Blueprint
 from stream_bridge import push_jpeg  # <- ya creado por ti
+from flask import Flask, render_template, request, redirect, url_for, session, flash
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = app.config.get('SECRET_KEY') or 'cambia-esto'
@@ -879,112 +880,136 @@ def guardar_registro_completo(usuario_id, bpm, distancia, puntaje, tiempo_espera
         print(f"❌ Error al guardar registro completo: {e}")
 
 
-# ------------------- RUTA: LOGIN (con rol robusto) -------------------
+# ------------------- RUTA: LOGIN (usuario + contraseña) -------------------
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        correo = (request.form.get('correo') or '').strip().lower()
-        contrasena = request.form.get('contrasena') or ''
+        usuario    = (request.form.get('usuario') or '').strip()
+        contrasena = (request.form.get('contrasena') or '').strip()
+
+        if not (usuario and contrasena):
+            return render_template('login.html', error="Completa usuario y contraseña.")
 
         conn = get_connection()
-        row = None
-        cols = None
+        row, cols = None, None
         try:
             with conn.cursor() as cursor:
-                # Trae rol y asegura default desde SQL por si está NULL
+                # Login por NOMBRE (usuario) + contraseña.
+                # Si prefieres nombre+apellido, ajusta el WHERE.
                 sql = """
                     SELECT id, nombre, apellido, correo, contrasena,
                            COALESCE(rol, 'estudiante') AS rol
                     FROM estudiantes1
-                    WHERE correo=%s AND contrasena=%s
+                    WHERE LOWER(nombre)=LOWER(%s) AND contrasena=%s
                     LIMIT 1
                 """
-                cursor.execute(sql, (correo, contrasena))
+                cursor.execute(sql, (usuario, contrasena))
                 row = cursor.fetchone()
-                # Si el cursor NO es dict, necesitaremos los nombres de columnas
                 cols = [d[0] for d in (cursor.description or [])]
         except Exception as e:
             print(f"❌ Error en login(): {e}")
 
         if row:
-            # Unificar a dict independientemente del tipo de cursor
-            if isinstance(row, dict):
-                user = row
-            else:
-                try:
-                    user = dict(zip(cols, row))
-                except Exception:
-                    # Fallback mínimo por si no hay description
-                    user = {
-                        'id': row[0] if len(row) > 0 else None,
-                        'nombre': row[1] if len(row) > 1 else '',
-                        'apellido': row[2] if len(row) > 2 else '',
-                        'correo': row[3] if len(row) > 3 else '',
-                        'contrasena': row[4] if len(row) > 4 else '',
-                        'rol': (row[5] if len(row) > 5 else 'estudiante')
-                    }
-
-            # Normaliza rol y asegura default válido
+            user = row if isinstance(row, dict) else dict(zip(cols, row))
             rol = (user.get('rol') or 'estudiante').strip().lower()
             if rol not in ('estudiante', 'docente', 'servicio'):
                 rol = 'estudiante'
             user['rol'] = rol
-
             session['usuario'] = user
-            return redirect(url_for('seleccion'))  # redirige al menú por rol
+            return redirect(url_for('seleccion'))
         else:
-            return render_template('login.html', error="Correo o contraseña incorrectos")
-
+            return render_template('login.html', error="Usuario o contraseña incorrectos.")
     return render_template('login.html')
-
-
 
 @app.route('/registro', methods=['GET', 'POST'])
 def registro():
-    if request.method == 'POST':
-        nombre     = (request.form.get('nombre') or '').strip()
-        apellido   = (request.form.get('apellido') or '').strip()
+    def _listar_docentes():
+        conn = get_connection()
+        filas = []
+        try:
+            with conn.cursor() as c:
+                c.execute("""
+                    SELECT id, nombre, apellido
+                    FROM estudiantes1
+                    WHERE LOWER(COALESCE(rol,''))='docente'
+                    ORDER BY nombre, apellido
+                """)
+                filas = c.fetchall()
+                # normaliza a dicts si el cursor no es dict
+                if filas and not isinstance(filas[0], dict):
+                    cols = [d[0] for d in (c.description or [])]
+                    filas = [dict(zip(cols, r)) for r in filas]
+        except Exception as e:
+            print(f"[registro] error listando docentes: {e}")
+        finally:
+            try: conn.close()
+            except: pass
+        return filas
+
+    if request.method == 'GET':
+        if session.get('usuario'):
+            return redirect(url_for('seleccion'))
+        return render_template('registro.html', docentes=_listar_docentes())
+
+    # POST
+    rol        = (request.form.get('rol') or 'estudiante').strip().lower()
+    nombre     = (request.form.get('nombre') or '').strip()
+    apellido   = (request.form.get('apellido') or '').strip()
+    correo     = (request.form.get('correo') or '').strip().lower()
+    contrasena = (request.form.get('contrasena') or '').strip()
+
+    # Campos por rol
+    if rol == 'estudiante':
         carrera    = (request.form.get('carrera') or '').strip()
         semestre   = int(request.form.get('semestre') or 0)
-        correo     = (request.form.get('correo') or '').strip().lower()
-        contrasena = request.form.get('contrasena') or ''
-        # NEW: rol desde el formulario (default estudiante)
-        rol        = (request.form.get('rol') or 'estudiante').strip().lower()
+        docente_id = request.form.get('docente_id') or ''  # ← NUEVO
+    elif rol == 'docente':
+        carrera    = (request.form.get('materia') or '').strip()  # guardamos en 'carrera'
+        semestre   = 0
+        docente_id = None
+    else:  # servicio
+        carrera    = ''
+        semestre   = 0
+        docente_id = None
 
-        # Acepta solo estos tres
-        ROLES_VALIDOS = {'estudiante', 'docente', 'servicio'}
-        if rol not in ROLES_VALIDOS:
-            rol = 'estudiante'  # fallback seguro
+    # Validaciones mínimas
+    if not (nombre and apellido and correo and contrasena):
+        return render_template('registro.html', error="Completa los campos obligatorios.", docentes=_listar_docentes())
+    if rol == 'estudiante' and not docente_id:
+        return render_template('registro.html', error="Selecciona un docente.", docentes=_listar_docentes())
 
-        if not (nombre and apellido and carrera and semestre and correo and contrasena):
-            return render_template('registro.html', error="Completa todos los campos requeridos.")
+    # Unicidad de correo e inserción
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM estudiantes1 WHERE correo=%s", (correo,))
+            if cur.fetchone():
+                return render_template('registro.html', error="Este correo ya está registrado.", docentes=_listar_docentes())
 
-        conn = get_connection()
-        with conn.cursor() as cursor:
-            # ¿correo ya existe?
-            cursor.execute("SELECT id FROM estudiantes1 WHERE correo=%s", (correo,))
-            existente = cursor.fetchone()
-            if existente:
-                return render_template('registro.html', error="Este correo ya está registrado.")
-
-            # Inserta con ROL
-            cursor.execute("""
-                INSERT INTO estudiantes1 (nombre, apellido, carrera, semestre, correo, contrasena, rol)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-            """, (nombre, apellido, carrera, semestre, correo, contrasena, rol))
+            # Opción A: columna docente_id en estudiantes1
+            cur.execute("""
+                INSERT INTO estudiantes1 (nombre, apellido, carrera, semestre, correo, contrasena, rol, docente_id)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            """, (nombre, apellido, carrera, semestre, correo, contrasena, rol,
+                  int(docente_id) if (rol=='estudiante' and docente_id) else None))
             conn.commit()
 
-        # Puedes mandarlo directo al login o loguearlo y enviarlo a selección
-        # return redirect(url_for('login'))
-        # Autologin opcional:
-        session['usuario'] = {
-            'nombre': nombre, 'apellido': apellido, 'correo': correo,
-            'rol': rol
-        }
-        return redirect(url_for('seleccion'))
+            # --- Opción B (tabla aparte). Si usas la tabla estudiante_docente, descomenta:
+            # if rol == 'estudiante' and docente_id:
+            #     est_id = cur.lastrowid
+            #     cur.execute("INSERT INTO estudiante_docente (estudiante_id, docente_id) VALUES (%s, %s)",
+            #                 (est_id, int(docente_id)))
+            #     conn.commit()
 
-    return render_template('registro.html')
+    except Exception as e:
+        print(f"❌ Error en registro(): {e}")
+        return render_template('registro.html', error="No se pudo crear la cuenta.", docentes=_listar_docentes())
+    finally:
+        try: conn.close()
+        except: pass
 
+    # Tras registrarse → ir a login
+    return redirect(url_for('login'))
 
 
 @app.route('/detener_abecedario')
@@ -996,7 +1021,8 @@ def detener_abecedario():
 @app.route('/logout')
 def logout():
     session.pop('usuario', None)
-    return redirect(url_for('login'))
+    flash("Sesión cerrada.", "success")
+    return redirect(url_for('index'))
 
 
 # Cargar modelo
@@ -1033,13 +1059,18 @@ classifier_abc3
 with open("model/keypoint_classifier/ABC1_model/keypoint_classifier_label.csv", encoding="utf-8-sig") as f:
     labels = [line.strip() for line in f]
 
+# Portada → nuevo landing con botones
 @app.route('/')
 def index():
-    return redirect(url_for('inicio'))
+    # (opcional) si ya está logueado, llévalo al menú:
+    if session.get('usuario'):
+        return redirect(url_for('seleccion'))
+    return render_template('inicio.html')   # <- el landing (Welcome + botones)
 
+# Mantén /inicio por compatibilidad si lo usabas en enlaces
 @app.route('/inicio')
 def inicio():
-    return render_template('inicio.html')  # Carga la página de inicio
+    return redirect(url_for('index'))
 
 @app.route('/seleccion')
 @login_required

@@ -2,194 +2,270 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <title>ABC3 — práctica y examen</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <style>
-    :root{ --bg:#222; --fg:#fff; --accent:#28a745; --accent2:#0ea5e9; --warn:#fbbf24; --muted:#aaa; }
-    *{ box-sizing:border-box; }
-    html, body { height:100%; }
-    body{
-      background:var(--bg); color:var(--fg); font-family:system-ui, Arial, sans-serif;
-      margin:0; padding:24px; display:flex; justify-content:center; overflow:hidden;
-    }
-    .wrap{
-      width:100%; max-width:1200px; height:calc(100vh - 48px);
-      display:grid; gap:12px; grid-template-columns: 1.6fr 1fr;
-    }
-    @media (max-width: 980px){
-      .wrap{ grid-template-columns:1fr; height:auto; overflow:auto; }
-      body{ overflow:auto; }
-    }
-    .card{ background:#2a2a2a; border-radius:12px; padding:14px; display:flex; flex-direction:column; min-height:0; }
-    .title{ margin:0 0 6px; font-size:1.2rem; }
-    .actions{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-    .btn{ background:var(--accent); border:none; color:#fff; padding:8px 12px; border-radius:8px; cursor:pointer; font-size:0.95rem; }
-    .btn:hover{ filter:brightness(1.05); }
-    .btn.secondary{ background:#444; }
-    .btn.info{ background:var(--accent2); }
-    .btn.warn{ background:#c084fc; }
-    .media{ flex:1; min-height:0; margin-top:8px; display:flex; align-items:center; justify-content:center; }
-    .media img{
-      width:100%; height:100%; max-height:100%; object-fit:contain;
-      border:4px solid #fff; border-radius:12px; background:#000; display:block;
-    }
-    .status{ color:var(--warn); margin-top:6px; font-size:0.95rem; }
-    .kv{ display:grid; grid-template-columns: 140px 1fr; gap:6px; color:#ddd; font-size:0.95rem; }
-    .kv b{ color:#fff; }
+  <title>ABC3 — práctica y examen</title>
 
-    /* Referencia en el panel derecho */
-    .ref{ margin-top:12px; display:flex; flex-direction:column; align-items:center; }
-    .ref img{
-      max-width:100%; max-height:200px;  /* límite para evitar overflow vertical */
-      object-fit:contain; border:2px solid #444; border-radius:10px; background:#111; display:none;
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+  <style>
+    :root{ --blue-600:#2563eb; --blue-700:#1d4ed8; --blue-100:#e6efff; --yellow:#ffc107; --ink:#0b2e4e; --muted:#6b7280; --bg:#f7fbff; --card:#fff; --border:#e8edf9; }
+    html,body{ height:100% }
+    body{
+      min-height:100vh;
+      background:
+        radial-gradient(1200px 800px at 70% 10%, rgba(37,99,235,.12), transparent),
+        radial-gradient(1000px 700px at 0% 100%, rgba(13,110,253,.12), transparent),
+        var(--bg);
+      color:var(--ink);
+      display:flex; flex-direction:column;
     }
-    .ref small{ color:#bbb; margin-top:6px; display:none; }
-    .tip{ color:#b6e3ff; font-size:0.9rem; margin-top:4px; display:none; text-align:center; }
+
+    /* Topbar */
+    .topbar{ background:linear-gradient(90deg,var(--blue-600),var(--blue-700)); color:#fff; }
+    .topbar .navbar-brand{ color:#fff; font-weight:800; letter-spacing:.2px; }
+    .topbar .btn-outline-light{ --bs-btn-color:#fff; --bs-btn-border-color:rgba(255,255,255,.7); --bs-btn-hover-bg:#fff; --bs-btn-hover-color:#0b2e4e; }
+
+    /* Superficies */
+    .card-surface{ background:var(--card); border:1px solid var(--border); border-radius:18px; box-shadow:0 8px 24px rgba(2,6,23,.08); }
+
+    /* Stream */
+    .streamWrap{ position:relative; width:100%; border-radius:16px; overflow:hidden; background:#000; border:4px solid #fff; box-shadow:0 10px 24px rgba(2,6,23,.15); }
+    #feed{ width:100%; height:100%; max-height:520px; display:block; object-fit:contain; background:#000; }
+
+    /* Botones */
+    .btn-brand{ background:linear-gradient(90deg,var(--blue-600),var(--blue-700)); border:none; color:#fff; border-radius:12px; }
+    .btn-brand:hover{ filter:brightness(.98); }
+    .btn-warning{ background:var(--yellow); border-color:var(--yellow); color:#000; font-weight:700; }
+    .badge-lvl{ font-weight:700; letter-spacing:.5px; }
+    .progress .progress-bar{ background:var(--blue-600)!important; }
+
+    #refImg,#refVid{ max-width:100%; border:3px solid #fff; border-radius:12px; box-shadow:0 8px 18px rgba(2,6,23,.1); }
+
+    footer{ color:#708090; }
   </style>
 </head>
 <body>
-  <div class="wrap">
 
-    <div class="card">
-      <h1 class="title">ABC3 — práctica y examen</h1>
-      <div class="actions">
-        <button class="btn" onclick="startStream()">▶️ Ver cámara</button>
-        <button class="btn secondary" onclick="stopStream()">⏹️ Detener</button>
-        <button class="btn info" onclick="nextLevel()">⤴️ Siguiente nivel</button>
-        <button id="btnReady" class="btn warn" onclick="readyLv3()" style="display:none;">¿Listo? (Nivel 3)</button>
-        <a id="btnVerReg" class="btn secondary" href="/abc3/list" style="display:none;">📄 Ver registros</a>
-      </div>
-      <div class="media">
-        <img id="feed" src="" alt="Stream ABC3">
-      </div>
-      <div class="status" id="st">Estado: …</div>
-    </div>
-
-    <div class="card">
-      <h2 class="title">Estado actual</h2>
-      <div class="kv">
-        <div><b>Nivel:</b></div><div id="stLevel">—</div>
-        <div><b>Progreso:</b></div><div id="stProg">—</div>
-        <div><b>Letra/objetivo:</b></div><div id="stCurr">—</div>
-        <div><b>Tiempo restante:</b></div><div id="stLeft">—</div>
-        <div><b>Puntaje:</b></div><div id="stScore">—</div>
-      </div>
-      <p style="margin:12px 0 0; color:#bbb; font-size:0.95rem;">
-        Niveles:
-        <br>• <b>1 — Fácil</b>: orden fijo, con referencias visibles.
-        <br>• <b>2 — Medio</b>: aleatorio, con referencias.
-        <br>• <b>3 — Difícil</b>: examen cronometrado, sin referencias. Pulsa <i>¿Listo?</i> para comenzar.
-      </p>
-
-      <!-- Referencia mostrada en HTML (no sobre la cámara) -->
-      <div class="ref">
-        <img id="refImg" alt="Referencia">
-        <small id="refCap">Referencia</small>
-        <div id="zTip" class="tip">Z (4 puntos): toca TL → TR → BL → BR.</div>
+  <!-- NAV -->
+  <nav class="topbar">
+    <div class="container py-3 d-flex align-items-center justify-content-between">
+      <a class="navbar-brand" href="{{ url_for('inicio') }}">SignSync</a>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('inicio') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-house-door-fill me-1"></i> Inicio</a>
+        <a href="{{ url_for('seleccion') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-grid-3x3-gap-fill me-1"></i> Menú</a>
       </div>
     </div>
+  </nav>
 
-  </div>
+  <main class="container flex-fill my-4">
+    <!-- Migas -->
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('inicio') }}">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('seleccion') }}">Seleccionar módulo</a></li>
+        <li class="breadcrumb-item active" aria-current="page">ABC3 — práctica y examen</li>
+      </ol>
+    </nav>
 
-<script>
-  let running = false, timer = null;
-  window.__abc3Saved = false;
-  let lastLevelDone = false;
+    <div class="row g-4">
+      <!-- Izquierda: stream + info + acciones -->
+      <div class="col-lg-8">
+        <div class="card-surface p-3 p-md-4">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <h2 class="h4 mb-0">ABC3 — práctica y examen</h2>
+            <span id="badgeNivel" class="badge text-bg-info badge-lvl">LVL —</span>
+          </div>
 
-  function startStream(){
-    if(running) return;
-    document.getElementById('feed').src = '/video_abc3?' + Date.now();
-    running = true;
-    document.getElementById('st').textContent = 'Estado: cámara encendida.';
-    poll();
-    timer = setInterval(poll, 800);
-  }
-  function stopStream(){
-    document.getElementById('feed').src = '';
-    running = false;
-    document.getElementById('st').textContent = 'Estado: cámara apagada.';
-    if(timer){ clearInterval(timer); timer = null; }
-  }
+          <!-- Info superior -->
+          <div class="row row-cols-2 row-cols-md-3 g-2 mb-3 text-secondary small">
+            <div><b>Nivel:</b> <span id="stLevel">—</span></div>
+            <div><b>Progreso:</b> <span id="stProg">—</span></div>
+            <div><b>Objetivo:</b> <span id="stCurr">—</span></div>
+            <div><b>Tiempo (L3):</b> <span id="stLeft">—</span></div>
+            <div><b>Puntaje (L3):</b> <span id="stScore">—</span></div>
+            <div><b>Refs visibles:</b> <span id="stRefs">—</span></div>
+          </div>
 
-  async function poll(){
-    try{
-      const r = await fetch('/estado_letra_abc3', {credentials:'same-origin'});
-      const st = await r.json();
+          <!-- Stream procesado del servidor -->
+          <div class="streamWrap mb-3">
+            <img id="feed" src="" alt="Stream ABC3">
+          </div>
 
-      // Estado textual
-      document.getElementById('stLevel').textContent = st.level ?? '—';
-      document.getElementById('stProg').textContent  = `${st.idx||0}/${st.total||0}`;
-      document.getElementById('stCurr').textContent  = st.current ? st.current.toUpperCase() : '—';
-      document.getElementById('stLeft').textContent  = (st.left!=null) ? st.left.toFixed(1)+' s' : '—';
-      document.getElementById('stScore').textContent = (st.score!=null) ? Math.round(st.score) : '—';
+          <!-- Acciones -->
+          <div class="d-flex gap-2 flex-wrap mb-2">
+            <button class="btn btn-brand" id="btnStart"><i class="bi bi-camera-video-fill me-1"></i> Ver cámara</button>
+            <button class="btn btn-secondary" id="btnStop"><i class="bi bi-stop-circle me-1"></i> Detener</button>
+            <button class="btn btn-warning" id="btnNext"><i class="bi bi-arrow-right-circle me-1"></i> Siguiente nivel</button>
+            <button class="btn btn-success" id="btnReady" style="display:none;"><i class="bi bi-flag me-1"></i> ¿Listo? (Nivel 3)</button>
+          </div>
 
-      // Botones
-      const btn = document.getElementById('btnReady');
-      btn.style.display = (st.level==3 && st.waiting_ready) ? 'inline-block' : 'none';
-      document.getElementById('btnVerReg').style.display = 'inline-block';
+          <!-- Panel de finalización Nivel 3 -->
+          <div id="finalActions" class="mt-3" style="display:none;">
+            <div class="alert alert-warning text-dark d-inline-flex align-items-center gap-3 py-2 px-3 mb-2" role="alert" style="border-radius:999px;">
+              <div><i class="bi bi-trophy-fill me-1"></i> <strong>Puntaje final:</strong> <span id="scoreFinal">—</span></div>
+            </div>
+            <div id="saveBox" class="text-secondary small" style="display:none;">
+              <span id="saveStatus">Guardando automáticamente…</span>
+              <button class="btn btn-sm btn-outline-secondary ms-2" id="retrySave" style="display:none">Reintentar guardado</button>
+            </div>
+            <div class="d-flex gap-2 flex-wrap mt-3">
+              <a class="btn btn-brand" href="/abc3/list"><i class="bi bi-table me-1"></i> Ver registros ABC3</a>
+              <button class="btn btn-outline-secondary" id="reiniciar"><i class="bi bi-arrow-counterclockwise me-1"></i> Volver a Nivel 1</button>
+            </div>
+            <div class="text-secondary small mt-2">Los resultados se guardan en <code>registros_abc3</code>.</div>
+          </div>
+        </div>
+      </div>
 
-      // Mensaje estado
-      document.getElementById('st').textContent = st.level_done ? 'Estado: nivel completado.' : 'Estado: en curso…';
+      <!-- Derecha: Instrucción + Progreso + Referencia -->
+      <div class="col-lg-4">
+        <div class="card-surface p-4 mb-4">
+          <h5 class="mb-2">📘 Instrucción</h5>
+          <p class="mb-2 text-secondary">Usa <b>Siguiente nivel</b> para avanzar. En <b>Nivel 3</b>, pulsa <b>¿Listo?</b> para empezar el examen cronometrado.</p>
+          <p class="mb-0 text-secondary">Las referencias visuales aparecen en Niveles <b>1</b> y <b>2</b>.</p>
+        </div>
 
-      // Referencia en HTML (no en la cámara)
-      const refEl = document.getElementById('refImg');
-      const refCap = document.getElementById('refCap');
-      const zTip   = document.getElementById('zTip');
-      if (st && st.show_refs && st.level != 3 && st.ref_url) {
-        refEl.src = st.ref_url + '?' + Date.now(); // evita cache
-        refEl.style.display = 'block';
-        const isZ = (st.current || '').toLowerCase() === 'z';
-        refCap.textContent = 'Referencia' + (isZ ? ': Z (4 puntos)' : (st.current ? ': ' + st.current.toUpperCase() : ''));
-        refCap.style.display = 'block';
-        zTip.style.display = isZ ? 'block' : 'none';
-      } else {
-        refEl.style.display = 'none';
-        refCap.style.display = 'none';
-        zTip.style.display = 'none';
-      }
+        <div class="card-surface p-4 mb-4">
+          <h5 class="mb-3">Progreso</h5>
+          <div class="progress" role="progressbar" aria-label="Progreso ABC3" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-bar progress-bar-striped progress-bar-animated" style="width:0%" id="progresoBarra">0%</div>
+          </div>
+          <div class="d-flex justify-content-between mt-2 small text-secondary">
+            <span>Elemento <span id="idx">0</span> / <span id="total">0</span></span>
+            <span id="nombreRef" class="text-uppercase">—</span>
+          </div>
+        </div>
 
-      // Guardar al terminar L3 (una única vez)
-      if (st.level == 3 && st.level_done && (st.score != null) && !window.__abc3Saved) {
-        if (!lastLevelDone) {
-          await saveScore(Math.round(st.score));
-        }
-        window.__abc3Saved = true;
-      }
-      lastLevelDone = !!st.level_done;
-    }catch(e){ /* silencio */ }
-  }
+        <div class="card-surface p-3 text-center" id="refBox" data-base="{{ url_for('static', filename='imagenes_abc3') }}">
+          <h5 class="mb-3">Referencia</h5>
+          <img id="refImg" alt="Referencia" style="display:none">
+          <video id="refVid" autoplay muted loop playsinline style="display:none"></video>
+          <div id="refCaption" class="text-secondary small mt-2">—</div>
+          <div id="zTip" class="text-secondary small mt-1" style="display:none">Tip Z: toca TL → TR → BL → BR.</div>
+        </div>
+      </div>
+    </div>
+  </main>
 
-  async function saveScore(score){
-    try{
-      const resp = await fetch('/abc3/guardar', {
-        method:'POST', credentials:'same-origin',
-        headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ score })
-      });
-      if(resp.ok){
-        document.getElementById('st').textContent = `Estado: examen guardado (puntaje ${score}).`;
-      }else{
-        const txt = await resp.text();
-        document.getElementById('st').textContent = `Estado: no se pudo guardar (${txt}).`;
-        window.__abc3Saved = false;
-      }
-    }catch(err){
-      document.getElementById('st').textContent = `Estado: error al guardar (${err}).`;
-      window.__abc3Saved = false;
+  <footer class="container text-center py-4">
+    <small>© {{ 2025 }} SignSync — Proyecto académico Univalle SC</small>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    // ====== Estado y polling ======
+    let running=false, poller=null, ultimoEstado=null, savedOnce=false, tryingSave=false, lastRefKey=null;
+
+    function setBadge(level){
+      const b=document.getElementById('badgeNivel');
+      if(level===1){ b.textContent='LVL Fácil'; b.className='badge text-bg-info badge-lvl'; }
+      else if(level===2){ b.textContent='LVL Medio'; b.className='badge text-bg-primary badge-lvl'; }
+      else if(level===3){ b.textContent='LVL Difícil'; b.className='badge text-bg-danger badge-lvl'; }
+      else { b.textContent='LVL —'; b.className='badge text-bg-secondary badge-lvl'; }
     }
-  }
 
-  async function nextLevel(){
-    await fetch('/abc3/next_level', {method:'POST', credentials:'same-origin'});
-    window.__abc3Saved = false;
-    lastLevelDone = false;
-  }
-  async function readyLv3(){
-    await fetch('/abc3/ready', {method:'POST', credentials:'same-origin'});
-  }
+    function setSaveUI(text, showRetry){
+      const box=document.getElementById('saveBox');
+      const st=document.getElementById('saveStatus');
+      const btn=document.getElementById('retrySave');
+      box.style.display='block'; st.textContent=text; btn.style.display=showRetry?'inline-block':'none';
+    }
 
-  startStream();
-  window.addEventListener('beforeunload', stopStream);
-</script>
+    function updateReferencia(j){
+      const box=document.getElementById('refBox');
+      const img=document.getElementById('refImg');
+      const vid=document.getElementById('refVid');
+      const cap=document.getElementById('refCaption');
+      const tip=document.getElementById('zTip');
+
+      const showRefs=!!j.show_refs; const nameRaw=(j.current||'').toString().trim(); const name=nameRaw.toLowerCase();
+      if(!showRefs || !name){ img.style.display='none'; vid.style.display='none'; cap.textContent='—'; tip.style.display='none'; lastRefKey=null; return; }
+
+      const key=showRefs+':'+name; if(key===lastRefKey) return; lastRefKey=key;
+
+      // Preferir ref_url si viene del backend; si no, construir desde /static/imagenes_abc3
+      const base=(box.dataset.base||'/static/imagenes_abc3').replace(/\/$/, '');
+      const refUrl=j.ref_url || (base+'/'+name+(name==='j'?'.mp4':'.png'));
+
+      if(refUrl.endsWith('.mp4')){
+        img.style.display='none'; vid.style.display='block';
+        if(vid.src!==refUrl){ vid.src=refUrl+'#t=0.001'; try{ vid.load(); vid.play().catch(()=>{});}catch(e){} }
+      }else{
+        try{ vid.pause(); }catch(e){}
+        vid.style.display='none'; img.style.display='block';
+        if(img.src!==refUrl) img.src=refUrl;
+      }
+      cap.textContent='Referencia: '+name.toUpperCase();
+      tip.style.display = (name==='z') ? 'block' : 'none';
+    }
+
+    async function saveScoreIfNeeded(){
+      if(!ultimoEstado) return;
+      const fin=!!ultimoEstado.level_done && Number(ultimoEstado.level)===3;
+      const hasScore=ultimoEstado.score!=null && !Number.isNaN(Number(ultimoEstado.score));
+      if(!fin || !hasScore || savedOnce || tryingSave) return;
+
+      tryingSave=true; const scoreInt=Math.round(Number(ultimoEstado.score)); setSaveUI('Guardando resultados…', false);
+      try{
+        const r=await fetch('/abc3/guardar',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({score:scoreInt})});
+        if(r.ok){ savedOnce=true; setSaveUI('Guardado ✓', false);} else { const txt=await r.text(); setSaveUI('No se pudo guardar: '+(txt||r.status), true); tryingSave=false; }
+      }catch(e){ setSaveUI('Error de red al guardar', true); tryingSave=false; }
+    }
+
+    function setText(id,val){ document.getElementById(id).textContent = val; }
+
+    async function poll(){
+      try{
+        const r=await fetch('/estado_letra_abc3',{credentials:'same-origin'});
+        const st=await r.json(); ultimoEstado=st;
+
+        const num=(k)=> st[k]==null? '—' : st[k];
+        setText('stLevel', num('level'));
+        setText('stProg', (st.idx||0)+' / '+(st.total||0));
+        setText('stCurr', st.current? String(st.current).toUpperCase() : '—');
+        setText('stLeft', (st.left!=null? Number(st.left).toFixed(1)+' s':'—'));
+        setText('stScore', (st.score!=null? Math.round(st.score):'—'));
+        setText('stRefs', st.show_refs? 'Sí':'No');
+        setBadge(Number(st.level));
+
+        // Progreso barra
+        const total=st.total||0, idx=st.idx||0; document.getElementById('idx').textContent=idx; document.getElementById('total').textContent=total;
+        const pct = total>0 ? Math.floor((idx/total)*100) : 0; const bar=document.getElementById('progresoBarra'); bar.style.width=pct+'%'; bar.textContent=pct+'%';
+        setText('nombreRef', st.current? String(st.current).toUpperCase() : '—');
+
+        updateReferencia(st);
+
+        const btnReady=document.getElementById('btnReady');
+        btnReady.style.display = (st.level==3 && st.waiting_ready) ? '' : 'none';
+
+        const fin = !!st.level_done && Number(st.level)===3;
+        const box=document.getElementById('finalActions');
+        if(fin){ box.style.display='block'; setText('scoreFinal', (st.score!=null? Math.round(st.score):'—')); saveScoreIfNeeded(); }
+        else { box.style.display='none'; }
+      }catch(e){ /* silencioso */ }
+    }
+
+    // Controles cámara/stream (solo servidor)
+    function startStream(){ if(running) return; document.getElementById('feed').src='/video_abc3?'+Date.now(); running=true; poll(); poller=setInterval(poll,800); }
+    function stopStream(){ document.getElementById('feed').src=''; running=false; if(poller){ clearInterval(poller); poller=null; } }
+
+    // Botones
+    document.getElementById('btnStart').onclick = startStream;
+    document.getElementById('btnStop').onclick  = stopStream;
+    document.getElementById('btnNext').onclick  = async()=>{ await fetch('/abc3/next_level',{method:'POST', credentials:'same-origin'}); window.__abc3Saved=false; };
+    document.getElementById('btnReady').onclick = async()=>{ await fetch('/abc3/ready',{method:'POST', credentials:'same-origin'}); };
+    document.getElementById('reiniciar').onclick = async()=>{
+      await fetch('/abc3/next_level',{method:'POST', credentials:'same-origin'});
+      await fetch('/abc3/next_level',{method:'POST', credentials:'same-origin'});
+      await fetch('/abc3/next_level',{method:'POST', credentials:'same-origin'});
+      savedOnce=false; tryingSave=false; setTimeout(poll,300);
+    };
+    document.getElementById('retrySave').onclick = ()=>{ tryingSave=false; savedOnce=false; saveScoreIfNeeded(); };
+
+    // Autoarranque del stream
+    startStream();
+    window.addEventListener('beforeunload', stopStream);
+  </script>
 </body>
 </html>

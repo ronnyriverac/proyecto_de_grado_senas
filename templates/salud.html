@@ -2,97 +2,528 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <title>SALUD — Visualización</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Salud — Visualización</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
   <style>
-    :root{ --bg:#111; --fg:#fff; --muted:#bdbdbd; --accent:#10b981; }
-    *{ box-sizing:border-box; }
-    body{ margin:0; padding:24px; background:var(--bg); color:var(--fg); font-family:system-ui,Segoe UI,Arial,sans-serif; display:flex; flex-direction:column; align-items:center; }
-    h1{ margin:0 0 12px; font-size:1.5rem; text-align:center; }
-    p.muted{ color:var(--muted); margin:4px 0 18px; text-align:center; }
-    .wrap{ width:100%; max-width:960px; }
-    .actions{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-bottom:12px; }
-    .btn{ border:none; padding:10px 14px; border-radius:10px; color:#fff; background:#333; cursor:pointer; }
-    .btn.primary{ background:var(--accent); }
-    .btn:hover{ filter:brightness(1.06); }
-    .video-frame{ display:flex; justify-content:center; }
-    img#feed{ width:100%; max-width:960px; background:#000; border:4px solid #fff; border-radius:14px; }
-    .status{ margin-top:10px; text-align:center; color:#f59e0b; }
-    .error{ margin-top:6px; text-align:center; color:#ef4444; }
-    .kbd{ font:inherit; background:#000; padding:2px 6px; border-radius:6px; border:1px solid #333; color:#ddd; }
+    :root{
+      --blue-600:#2563eb; --blue-700:#1d4ed8; --blue-100:#e6efff;
+      --yellow:#ffc107; --ink:#0b2e4e; --muted:#6b7280;
+      --bg:#f7fbff; --card:#fff; --border:#e8edf9;
+      --ok:#22c55e; --warn:#f59e0b; --danger:#ef4444;
+    }
+    html,body{ height:100% }
+    body{
+      min-height:100vh;
+      background:
+        radial-gradient(1200px 800px at 70% 10%, rgba(37,99,235,.12), transparent),
+        radial-gradient(1000px 700px at 0% 100%, rgba(13,110,253,.12), transparent),
+        var(--bg);
+      color:var(--ink);
+      display:flex; flex-direction:column;
+      overflow-y:auto;
+      scroll-behavior:smooth;
+    }
+
+    /* Topbar */
+    .topbar{ background:linear-gradient(90deg,var(--blue-600),var(--blue-700)); color:#fff; }
+    .topbar .navbar-brand{ color:#fff; font-weight:800; letter-spacing:.2px; }
+    .topbar .btn-outline-light{
+      --bs-btn-color:#fff; --bs-btn-border-color:rgba(255,255,255,.7);
+      --bs-btn-hover-bg:#fff; --bs-btn-hover-color:#0b2e4e;
+    }
+
+    /* Superficies */
+    .card-surface{
+      background:var(--card); border:1px solid var(--border); border-radius:18px;
+      box-shadow:0 8px 24px rgba(2,6,23,.08);
+      display:flex; flex-direction:column; min-height:0;
+    }
+
+    /* Main */
+    main.container{ flex:1; display:flex; flex-direction:column; min-height:0; }
+    .row-fit{ display:flex; }
+    .col-fit{ display:flex; flex-direction:column; }
+
+    /* Stream */
+    .streamWrap{
+      position:relative; width:100%; border-radius:16px; overflow:hidden;
+      background:#000; border:4px solid #fff; box-shadow:0 10px 24px rgba(2,6,23,.15);
+      height: min(62vh, 650px);
+    }
+    #feed{ width:100%; height:100%; display:block; object-fit:contain; background:#000; }
+    .overlay{ position:absolute; inset:0; display:grid; place-items:center; color:#fff; font-weight:700; letter-spacing:.3px; background:rgba(2,6,23,.45); opacity:0; transition:opacity .15s ease; }
+    .overlay.show{ opacity:1 }
+
+    /* Video referencia (4:3, pequeño y centrado) */
+    #refCard{ flex:0 0 auto; }
+    .refWrap{
+      position:relative; width: min(100%, 420px); margin-inline:auto;
+      border-radius:16px; overflow:hidden; background:#000;
+      border:4px solid #fff; box-shadow:0 10px 24px rgba(2,6,23,.15);
+      aspect-ratio: 4 / 3;
+      max-height: 300px;
+    }
+    #videoRef{ width:100%; height:100%; display:block; object-fit:contain; background:#000; }
+
+    /* Botones / badges / progreso */
+    .btn-brand{ background:linear-gradient(90deg,var(--blue-600),var(--blue-700)); border:none; color:#fff; border-radius:12px; }
+    .btn-brand:hover{ filter:brightness(.98); }
+    .btn-warning{ background:var(--yellow); border-color:var(--yellow); color:#000; font-weight:700; }
+    .chip{ font-weight:700; letter-spacing:.2px; }
+    .progress-sm{ height:.75rem; }
+    .kv{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .kv small{ color:var(--muted); }
+    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+
+    /* Toast */
+    .toastBox{
+      position:fixed; right:16px; top:16px; z-index:1080; display:none;
+      min-width: 280px; max-width: 90vw;
+    }
+    .toastBox.show{ display:block; animation:fadein .2s ease-out; }
+    @keyframes fadein{ from{opacity:0; transform:translateY(-6px)} to{opacity:1; transform:none} }
+
+    footer{ color:#708090; }
+
+    /* Pantallas bajitas */
+    @media (max-height: 760px){
+      .streamWrap{ height: min(56vh, 560px); }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <h1>Grupo <b>SALUD</b> — Visualización en vivo</h1>
-    <p class="muted">Este visor solo muestra lo ya <b>entrenado</b>. El reconocimiento y overlays (palabras) los dibuja tu servidor en <code>/video_salud</code>.</p>
-
-    <div class="actions">
-      <button id="btnStart" class="btn primary" onclick="start()">Iniciar cámara</button>
-      <button class="btn" onclick="stop()">Detener cámara</button>
-      <button class="btn" onclick="fullscreen()">Pantalla completa</button>
+  <!-- NAV -->
+  <nav class="topbar">
+    <div class="container py-3 d-flex align-items-center justify-content-between">
+      <a class="navbar-brand" href="{{ url_for('inicio') }}">Plataforma LSB</a>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('inicio') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-house-door-fill me-1"></i> Inicio</a>
+        <a href="{{ url_for('seleccion') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-grid-3x3-gap-fill me-1"></i> Menú</a>
+        <a href="{{ url_for('salud.salud_list') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-card-checklist me-1"></i> Ver resultados</a>
+      </div>
     </div>
+  </nav>
 
-    <div class="video-frame">
-      <img id="feed" src="" alt="Stream apagado" />
+  <main class="container my-3 my-lg-3">
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb mb-3">
+        <li class="breadcrumb-item"><a href="{{ url_for('inicio') }}">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('seleccion') }}">Seleccionar módulo</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Salud — Visualización</li>
+      </ol>
+    </nav>
+
+    <div class="row row-fit g-3 g-lg-4">
+      <!-- Izquierda: stream + Modo de práctica DEBAJO -->
+      <div class="col-xl-7 col-lg-7 col-fit">
+        <div class="card-surface p-3 p-md-4">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <h2 class="h4 mb-0">Salud — Visualización</h2>
+            <div class="d-flex align-items-center gap-2">
+              <span id="chipNivel" class="badge chip text-bg-primary">Nivel: —</span>
+              <span id="chipEstado" class="badge chip text-bg-secondary">Cámara detenida</span>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <button id="btnStart" class="btn btn-brand"><i class="bi bi-camera-video-fill me-1"></i> Iniciar cámara</button>
+            <button id="btnStop" class="btn btn-secondary"><i class="bi bi-stop-circle me-1"></i> Detener</button>
+            <button id="btnFull" class="btn btn-warning"><i class="bi bi-arrows-fullscreen me-1"></i> Pantalla completa</button>
+
+            <div class="vr d-none d-md-block"></div>
+
+            <div class="d-flex align-items-center gap-2">
+              <label for="selHands" class="form-label mb-0 small text-muted">Modo manos</label>
+              <select id="selHands" class="form-select form-select-sm" style="width:auto">
+                <option value="0">Auto (1 y 2)</option>
+                <option value="1">Solo 1 mano</option>
+                <option value="2">Solo 2 manos</option>
+              </select>
+            </div>
+
+            <div class="form-check ms-md-2">
+              <input class="form-check-input" type="checkbox" id="chkAutoStart">
+              <label class="form-check-label small" for="chkAutoStart">Auto-iniciar</label>
+            </div>
+
+            <span class="ms-auto small text-secondary d-none d-md-inline">Fuente: <code>/video_salud</code> • Atajo: <kbd>Espacio</kbd></span>
+          </div>
+
+          <div class="streamWrap mb-3">
+            <img id="feed" alt="Stream Salud (MJPEG)" />
+            <div id="overlay" class="overlay">Cámara detenida</div>
+          </div>
+
+          <!-- 🔽 Barra Modo de práctica DEBAJO del /video_salud -->
+          <div class="card-surface p-3">
+            <div class="d-flex align-items-center justify-content-between">
+              <h5 class="mb-0">🎯 Modo de práctica</h5>
+              <span id="chipRefs" class="badge chip text-bg-info">Refs: —</span>
+            </div>
+            <div class="d-flex gap-2 flex-wrap mt-2">
+              <button id="btnNextLevel" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-arrow-repeat me-1"></i> Siguiente nivel
+              </button>
+              <button id="btnReady" class="btn btn-success btn-sm d-none">
+                <i class="bi bi-flag-fill me-1"></i> ¿Listo?
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Derecha: video ref (pequeño) + Progreso + Consejos -->
+      <div class="col-xl-5 col-lg-5 col-fit">
+        <!-- Video de referencia (pequeño) -->
+        <div class="card-surface p-3" id="refCard" style="display:none;">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <h5 class="mb-0">🎬 Video de referencia</h5>
+            <span class="badge chip text-bg-secondary small" id="refBadge">MP4</span>
+          </div>
+          <div class="refWrap">
+            <video id="videoRef" class="rounded" controls playsinline muted loop autoplay preload="auto">
+              <source src="" type="video/mp4">
+              Tu navegador no soporta video HTML5.
+            </video>
+            <div class="position-absolute top-0 end-0 p-2 small text-light text-opacity-75" id="videoStatus"></div>
+          </div>
+        </div>
+
+        <!-- Progreso -->
+        <div class="card-surface p-4 mt-3">
+          <h5 class="mb-3">📈 Progreso</h5>
+          <div class="kv"><small>Nivel actual</small><span id="lblNivel" class="mono">—</span></div>
+          <div class="kv"><small>Objetivo</small><span id="lblObjetivo" class="mono">—</span></div>
+          <div class="kv"><small>Completado</small><span><span id="lblIdx">0</span>/<span id="lblTotal">0</span></span></div>
+
+          <div class="progress progress-sm my-2" role="progressbar" aria-label="Avance" aria-valuemin="0" aria-valuemax="100">
+            <div id="barProg" class="progress-bar" style="width:0%"></div>
+          </div>
+
+          <div class="kv"><small>Tiempo (Avanzado)</small><span id="lblTiempo" class="mono">—</span></div>
+          <div class="kv"><small>Puntaje (Avanzado)</small><span id="lblScore" class="mono">—</span></div>
+        </div>
+
+        <!-- Consejos -->
+        <div class="card-surface p-4 mt-3 mb-2">
+          <h5 class="mb-2">💡 Consejos</h5>
+          <ul class="text-secondary small mb-0">
+            <li>Iluminación frontal y fondo simple para facilitar la detección.</li>
+            <li>Mantén ambas manos en cuadro si la palabra es <i>bimanual</i>.</li>
+            <li>Relaja la mano entre gestos para que el sistema registre el cambio.</li>
+          </ul>
+        </div>
+      </div>
     </div>
+  </main>
 
-    <div id="status" class="status">Estado: Esperando acción…</div>
-    <div id="error" class="error"></div>
+  <footer class="container text-center py-3">
+    <small>© {{ 2025 }} Plataforma LSB — Proyecto académico Univalle SC</small>
+  </footer>
 
-    <p class="muted" style="margin-top:14px;">
-      Atajo: pulsa <span class="kbd">Espacio</span> para iniciar/detener.
-    </p>
+  <!-- Toast examen -->
+  <div class="toastBox" id="toast">
+    <div class="card border-0 shadow">
+      <div class="card-body">
+        <div class="d-flex align-items-start gap-2">
+          <div class="text-success fs-5"><i class="bi bi-check-circle-fill"></i></div>
+          <div>
+            <div class="fw-bold">Examen finalizado</div>
+            <div class="small text-muted">El resultado fue guardado. Puedes revisarlo en <a href="{{ url_for('salud.salud_list') }}">Registros</a>.</div>
+          </div>
+          <button class="btn-close ms-auto" aria-label="Cerrar" id="toastClose"></button>
+        </div>
+      </div>
+    </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
   <script>
-    let on = false;
-    const feedEl = document.getElementById('feed');
-    const statusEl = document.getElementById('status');
-    const errorEl = document.getElementById('error');
+    // --- Elementos UI ---
+    const img = document.getElementById('feed');
     const btnStart = document.getElementById('btnStart');
+    const btnStop  = document.getElementById('btnStop');
+    const btnFull  = document.getElementById('btnFull');
+    const overlay  = document.getElementById('overlay');
+    const chipCam  = document.getElementById('chipEstado');
 
-    function setStatus(t){ statusEl.textContent = t; }
-    function setError(t){ errorEl.textContent = t || ''; }
+    const btnNextLevel = document.getElementById('btnNextLevel');
+    const btnReady     = document.getElementById('btnReady');
+    const chipNivel    = document.getElementById('chipNivel');
+    const chipRefs     = document.getElementById('chipRefs');
 
-    function start(){
-      if(on) return;
-      setError('');
-      feedEl.src = '/video_salud?' + Date.now(); // cache-busting
-      on = true;
-      btnStart.disabled = true;
-      setStatus('Estado: Cámara encendida (SALUD).');
+    const lblNivel   = document.getElementById('lblNivel');
+    const lblObjetivo= document.getElementById('lblObjetivo');
+    const lblIdx     = document.getElementById('lblIdx');
+    const lblTotal   = document.getElementById('lblTotal');
+    const lblTiempo  = document.getElementById('lblTiempo');
+    const lblScore   = document.getElementById('lblScore');
+    const barProg    = document.getElementById('barProg');
+
+    const selHands    = document.getElementById('selHands');
+    const chkAutoStart= document.getElementById('chkAutoStart');
+
+    // Video referencia
+    const refCard     = document.getElementById('refCard');
+    const videoRef    = document.getElementById('videoRef');
+    const videoStatus = document.getElementById('videoStatus');
+
+    // Toast
+    const toast = document.getElementById('toast');
+    const toastClose = document.getElementById('toastClose');
+    let toastTimer = null;
+
+    // Endpoints
+    const ENDPOINT_STREAM = '/video_salud';
+    const ENDPOINT_STATE  = '/estado_salud';
+    const ENDPOINT_NEXT   = '/salud/next_level';
+    const ENDPOINT_READY  = '/salud/ready';
+
+    let running = false;
+    let pollTimer = null;
+
+    // Preferencias
+    const LS_KEY_HANDS = 'salud_hands';
+    const LS_KEY_AUTO  = 'salud_auto';
+    function loadPrefs(){
+      const h = localStorage.getItem(LS_KEY_HANDS);
+      if(h && ['0','1','2'].includes(h)) selHands.value = h;
+      const a = localStorage.getItem(LS_KEY_AUTO);
+      if(a==='1'){ chkAutoStart.checked = true; }
+    }
+    function savePrefs(){
+      localStorage.setItem(LS_KEY_HANDS, selHands.value);
+      localStorage.setItem(LS_KEY_AUTO, chkAutoStart.checked ? '1' : '0');
     }
 
-    function stop(){
-      feedEl.src = '';
-      on = false;
-      btnStart.disabled = false;
-      setStatus('Estado: Cámara apagada (SALUD).');
+    // Cámara
+    function setChipCam(text, type){
+      chipCam.textContent = text;
+      chipCam.className = 'badge chip text-bg-' + (type||'secondary');
     }
-
+    function startStream(){
+      if(running) return;
+      const mode = selHands.value || '0';
+      img.src = `${ENDPOINT_STREAM}?h=${mode}&t=${Date.now()}`;
+      overlay.classList.remove('show');
+      setChipCam('Iniciando…','info');
+      img.onload  = ()=>{ setChipCam('Transmitiendo','success'); btnStart.disabled = true; btnStop.disabled = false; };
+      img.onerror = ()=>{ setChipCam('Error de stream','danger'); btnStart.disabled = false; btnStop.disabled = true; };
+      running = true;
+    }
+    function stopStream(){
+      if(!running) return;
+      img.src = '';
+      overlay.classList.add('show');
+      running = false;
+      setChipCam('Cámara detenida','secondary');
+      btnStart.disabled = false; btnStop.disabled = true;
+    }
+    function restartStreamIfRunning(){ if(!running) return; stopStream(); setTimeout(startStream, 80); }
     function fullscreen(){
-      const el = feedEl;
+      const el = img;
       if(el.requestFullscreen){ el.requestFullscreen(); }
       else if(el.webkitRequestFullscreen){ el.webkitRequestFullscreen(); }
       else if(el.msRequestFullscreen){ el.msRequestFullscreen(); }
     }
 
-    // Reintento simple si el stream falla
-    feedEl.addEventListener('error', ()=>{
-      setError('No se pudo cargar /video_salud. ¿El servidor está activo?');
-    });
-
-    // Barra espaciadora: iniciar/detener
+    btnStart.addEventListener('click', ()=>{ savePrefs(); startStream(); });
+    btnStop .addEventListener('click', stopStream);
+    btnFull .addEventListener('click', fullscreen);
+    selHands.addEventListener('change', ()=>{ savePrefs(); restartStreamIfRunning(); });
+    chkAutoStart.addEventListener('change', savePrefs);
     window.addEventListener('keydown', (e)=>{
-      if(e.code === 'Space'){
-        e.preventDefault();
-        on ? stop() : start();
-      }
+      if(e.code === 'Space'){ e.preventDefault(); running ? stopStream() : (savePrefs(), startStream()); }
     });
 
-    // Limpieza al salir
-    window.addEventListener('beforeunload', ()=>{ stop(); });
+    // Niveles / Estado
+    function nivelNombre(n){ return (n==1? 'BÁSICO' : (n==2? 'INTERMEDIO' : (n==3? 'AVANZADO' : '—'))); }
+    function setChipNivel(n){
+      chipNivel.textContent = 'Nivel: ' + nivelNombre(n);
+      chipNivel.className = 'badge chip ' + (n==1?'text-bg-primary': (n==2?'text-bg-info':'text-bg-warning'));
+    }
+    function setChipRefsFlag(show){
+      chipRefs.textContent = 'Refs: ' + (show ? 'ON' : 'OFF');
+      chipRefs.className = 'badge chip ' + (show ? 'text-bg-info' : 'text-bg-secondary');
+      refCard.style.display = show ? '' : 'none';
+    }
+    function updateProgress(idx, total){
+      const pct = total>0 ? Math.min(100, Math.round((idx/total)*100)) : 0;
+      barProg.style.width = pct + '%';
+      barProg.ariaValueNow = pct;
+    }
+    function showToast(){
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(()=> toast.classList.remove('show'), 5000);
+    }
+    toastClose.addEventListener('click', ()=> toast.classList.remove('show'));
+
+    // Helpers video ref (autoplay continuo + reinicio al iniciar nivel)
+    function slugifyClient(s){
+      s = (s||'').trim().toLowerCase();
+      s = s.normalize('NFD').replace(/[\u0300-\u036f]/g,''); // sin acentos
+      s = s.replace(/ñ/g,'n');
+      s = s.replace(/[^a-z0-9]+/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'');
+      return s;
+    }
+    async function headOk(url){
+      try{ const r = await fetch(url, {method:'HEAD', cache:'no-store'}); return r.ok; }catch{ return false; }
+    }
+    async function pickExisting(urls){
+      for(const u of urls){ if(await headOk(u)) return u; }
+      return null;
+    }
+    let lastVideoFor = '';
+    let forceRestartOnNext = false; // <- reiniciar video al empezar nivel
+
+    function restartRefAutoplay(){
+      if(videoRef && videoRef.src){
+        try{ videoRef.currentTime = 0; }catch{}
+        videoRef.play().catch(()=>{});
+      }
+    }
+
+    async function updateVideoRef(st){
+      const show = !!st.show_refs;
+      setChipRefsFlag(show);
+      if(!show) return;
+
+      const word = (st.current || '').trim();
+      if(!word) return;
+      if(word === lastVideoFor && !forceRestartOnNext) return;
+
+      let candidates = [];
+      if(st.video_ref){
+        const v = String(st.video_ref);
+        if(/\.mp4$/i.test(v) && v.includes('/')) candidates.push('/static/' + v.replace(/^\/+/, ''));
+        else candidates.push(`/static/video_salud/${encodeURIComponent(v)}.mp4`);
+      }
+      const raw  = word.toLowerCase();
+      const slug = slugifyClient(raw);
+      candidates.push(
+        `/static/video_salud/${encodeURIComponent(slug)}.mp4`,
+        `/static/video_salud/${encodeURIComponent(raw)}.mp4`,
+        `/static/video_salud/${encodeURIComponent(raw.replace(/\s+/g,'_'))}.mp4`,
+        `/static/video_salud/${encodeURIComponent(raw.replace(/\s+/g,''))}.mp4`,
+        `/static/video_salud/${encodeURIComponent(slug.replace(/_/g,'-'))}.mp4`
+      );
+
+      const url = await pickExisting(candidates);
+
+      if(url){
+        videoStatus.textContent = '';
+        const ensurePlay = ()=>{
+          if(forceRestartOnNext){ try{ videoRef.currentTime = 0; }catch{} }
+          videoRef.play().catch(()=>{});
+          forceRestartOnNext = false;
+        };
+        videoRef.src = url;
+        if(videoRef.readyState >= 2){ ensurePlay(); }
+        else{ videoRef.oncanplay = ()=>{ videoRef.oncanplay=null; ensurePlay(); }; }
+      }else{
+        videoStatus.textContent = 'Sin video para: ' + word;
+        if(videoRef.src){
+          if(forceRestartOnNext){ try{ videoRef.currentTime = 0; }catch{} }
+          videoRef.play().catch(()=>{});
+          forceRestartOnNext = false;
+        }
+      }
+
+      lastVideoFor = word;
+    }
+
+    let lastLevelDone = false;
+    async function pollEstado(){
+      try{
+        const r = await fetch(ENDPOINT_STATE, {cache:'no-store'});
+        if(!r.ok) throw new Error('HTTP ' + r.status);
+        const st = await r.json();
+
+        const lvl = Number(st.level||1);
+        setChipNivel(lvl);
+        lblNivel.textContent = nivelNombre(lvl);
+
+        const idx = Number(st.idx||0), total = Number(st.total||0);
+        lblIdx.textContent = idx; lblTotal.textContent = total;
+        updateProgress(idx, total);
+
+        lblObjetivo.textContent = (st.current || '—').toUpperCase();
+
+        // Video ref (autoplay + posible reinicio cuando empieza nivel)
+        updateVideoRef(st);
+
+        // Avanzado: tiempo y score
+        if(lvl === 3){
+          const left = (st.left==null? null : Number(st.left));
+          lblTiempo.textContent = (left==null? '—' : left.toFixed(1)+'s');
+          const sc = (st.score==null? null : Number(st.score));
+          lblScore.textContent = (sc==null? '—' : sc.toFixed(1));
+        }else{
+          lblTiempo.textContent = '—';
+          lblScore.textContent = '—';
+        }
+
+        const waiting = !!st.waiting_ready;
+        btnReady.classList.toggle('d-none', !(lvl===3 && waiting));
+
+        const levelDone = !!st.level_done;
+        if(levelDone){
+          barProg.classList.add('bg-success');
+          if(lvl===3 && !lastLevelDone) showToast();
+        }else{
+          barProg.classList.remove('bg-success');
+        }
+        lastLevelDone = levelDone;
+
+      }catch(e){ console.warn('No se pudo leer /estado_salud', e); }
+    }
+
+    // Acciones de nivel
+    btnNextLevel.addEventListener('click', async ()=>{
+      try{
+        const r = await fetch(ENDPOINT_NEXT, {method:'POST'});
+        if(!r.ok) throw new Error('HTTP ' + r.status);
+        // Marca que al comenzar el siguiente nivel el ref se reinicie y haga autoplay
+        forceRestartOnNext = true;
+        // Si ya hay video cargado, reinícialo de una vez
+        restartRefAutoplay();
+
+        btnReady.classList.add('d-none');
+        barProg.classList.remove('bg-success');
+        lastLevelDone = false;
+      }catch(e){ alert('No se pudo cambiar de nivel.'); }
+    });
+
+    btnReady.addEventListener('click', async ()=>{
+      try{
+        const r = await fetch(ENDPOINT_READY, {method:'POST'});
+        if(!r.ok) throw new Error('HTTP ' + r.status);
+      }catch(e){ alert('No se pudo iniciar el examen.'); }
+    });
+
+    // Init
+    overlay.classList.add('show');
+    loadPrefs();
+    pollEstado();
+    pollTimer = setInterval(pollEstado, 700);
+
+    document.addEventListener('DOMContentLoaded', ()=>{
+      // Asegurar loop/autoplay continuo
+      videoRef.muted = true; videoRef.loop = true; videoRef.autoplay = true;
+      if(chkAutoStart.checked) startStream();
+      btnStart.disabled = false; btnStop.disabled = true;
+    });
+
+    window.addEventListener('beforeunload', ()=>{
+      if(running) stopStream();
+      if(pollTimer) clearInterval(pollTimer);
+      clearTimeout(toastTimer);
+    });
   </script>
 </body>
 </html>

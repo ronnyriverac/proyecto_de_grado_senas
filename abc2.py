@@ -612,68 +612,158 @@ def abc2_guardar():
     except Exception as e:
         return (f"No se pudo guardar: {e}", 500)
 
-# ====== EXPORTAR ABC2 A EXCEL ======
+# ====== EXPORTAR ABC2 A EXCEL (estilizado) ======
 from io import BytesIO
 
-@abc2_bp.route('/abc2/export/xlsx')
+@abc2_bp.route('/abc2/export/xlsx', methods=['GET', 'POST'])
 @login_required_abc2
-@role_required_abc2('docente')  # cambia roles si quieres que alumnos también exporten
+@role_required_abc2('docente')  # agrega 'estudiante' si quieres permitirles exportar
 def abc2_export_xlsx():
-    # 1) Traer datos
+    """
+    Exporta a Excel:
+      - GET  => todas las filas
+      - POST => espera JSON {"ids": [1,2,3,...]} para exportar solo visibles
+    """
+    # 1) Leer ids (si enviaron visibles por POST)
+    ids = None
+    if request.method == 'POST':
+        data = request.get_json(silent=True) or {}
+        ids = data.get('ids') or None
+        if ids:
+            try:
+                ids = [int(x) for x in ids if str(x).isdigit()]
+            except Exception:
+                ids = None
+
+    # 2) Traer datos desde la BD
     conn = get_connection()
     with conn.cursor() as c:
-        c.execute("""
+        base_sql = """
             SELECT id, nombre, apellido, puntaje, fecha
             FROM registros_abc2
-            ORDER BY fecha DESC
-        """)
-        rows = c.fetchall()
+        """
+        if ids:
+            ph = ",".join(["%s"] * len(ids))
+            sql = f"{base_sql} WHERE id IN ({ph}) ORDER BY fecha DESC"
+            c.execute(sql, ids)
+        else:
+            sql = f"{base_sql} ORDER BY fecha DESC"
+            c.execute(sql)
+        rows = c.fetchall() or []
 
-    # 2) Intentar Excel; si falla, CSV
-    cols = ['ID', 'Nombre', 'Apellido', 'Puntaje', 'Fecha']
+    # 3) Construir Excel estilizado (openpyxl). Si falla, cae a CSV.
     try:
         import openpyxl
+        from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+        from openpyxl.worksheet.table import Table, TableStyleInfo
+        from openpyxl.formatting.rule import DataBarRule
         from openpyxl.utils import get_column_letter
+        from datetime import datetime, date
+
+        cols = ['ID', 'Nombre', 'Apellido', 'Puntaje', 'Fecha']
 
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.title = "Registros ABC2"
 
-        # Encabezados
-        ws.append(cols)
+        # ---- Encabezado con estilo ----
+        header_font = Font(bold=True, color="FFFFFF")
+        header_fill = PatternFill("solid", fgColor="2563EB")  # azul 600
+        align_center = Alignment(horizontal="center", vertical="center")
+        thin = Side(style="thin", color="D9E1F2")
+        border_all = Border(left=thin, right=thin, top=thin, bottom=thin)
 
-        # Filas
-        for r in rows or []:
-            ws.append([
-                r.get('id'),
-                r.get('nombre'),
-                r.get('apellido'),
-                r.get('puntaje'),
-                r.get('fecha'),   # openpyxl soporta datetime; si es str, también ok
-            ])
+        for j, h in enumerate(cols, start=1):
+            cell = ws.cell(row=1, column=j, value=h)
+            cell.font = header_font
+            cell.fill = header_fill
+            cell.alignment = align_center
+            cell.border = border_all
 
-        # Ancho de columnas
-        for i, h in enumerate(cols, 1):
-            ws.column_dimensions[get_column_letter(i)].width = max(12, len(h) + 2)
+        # ---- Filas ----
+        for i, r in enumerate(rows, start=2):
+            # dict vs tupla
+            if isinstance(r, dict):
+                rid = r.get('id'); nom = r.get('nombre'); ape = r.get('apellido')
+                punt = r.get('puntaje'); fec = r.get('fecha')
+            else:
+                rid, nom, ape, punt, fec = r
 
-        # Entregar archivo
+            ws.cell(row=i, column=1, value=rid).alignment = align_center
+            ws.cell(row=i, column=2, value=nom)
+            ws.cell(row=i, column=3, value=ape)
+
+            c_p = ws.cell(row=i, column=4, value=punt)
+            c_p.alignment = align_center
+            c_p.number_format = "0"  # entero 0..100
+
+            c_f = ws.cell(row=i, column=5, value=fec)
+            if isinstance(fec, datetime):
+                c_f.number_format = "yyyy-mm-dd hh:mm"
+            elif isinstance(fec, date):
+                c_f.number_format = "yyyy-mm-dd"
+            c_f.alignment = align_center
+
+            # bordes de la fila
+            for j in range(1, 6):
+                ws.cell(row=i, column=j).border = border_all
+
+        # ---- Anchos ----
+        widths = {1:10, 2:18, 3:18, 4:12, 5:20}
+        for col_idx, w in widths.items():
+            ws.column_dimensions[get_column_letter(col_idx)].width = w
+
+        # ---- Tabla con rayado + autofiltro ----
+        last_row = ws.max_row
+        last_col = ws.max_column
+        ref = f"A1:{get_column_letter(last_col)}{last_row}"
+        table = Table(displayName="TablaABC2", ref=ref)
+        table.tableStyleInfo = TableStyleInfo(
+            name="TableStyleMedium9",
+            showFirstColumn=False, showLastColumn=False,
+            showRowStripes=True, showColumnStripes=False
+        )
+        ws.add_table(table)
+        ws.auto_filter.ref = ref
+
+        # ---- Congelar encabezado ----
+        ws.freeze_panes = "A2"
+
+        # ---- Data bars en Puntaje (col D) ----
+        if last_row >= 2:
+            col = 4
+            rng = f"{get_column_letter(col)}2:{get_column_letter(col)}{last_row}"
+            rule = DataBarRule(start_type="num", start_value=0,
+                               end_type="num", end_value=100, showValue=True)
+            ws.conditional_formatting.add(rng, rule)
+
+        # ---- Config de página ----
+        ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+
+        # ---- Entregar archivo ----
         bio = BytesIO()
-        wb.save(bio)
-        bio.seek(0)
+        wb.save(bio); bio.seek(0)
         filename = f"ABC2_registros_{time.strftime('%Y%m%d_%H%M%S')}.xlsx"
         return Response(
             bio.getvalue(),
             mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             headers={'Content-Disposition': f'attachment; filename={filename}'}
         )
+
     except Exception:
-        # Fallback CSV con BOM (Excel lo abre bien)
-        import io, csv
+        # Fallback CSV con BOM (Excel-friendly)
+        import io, csv as _csv
         sio = io.StringIO()
-        w = csv.writer(sio)
-        w.writerow(cols)
-        for r in rows or []:
-            w.writerow([r.get('id'), r.get('nombre'), r.get('apellido'), r.get('puntaje'), r.get('fecha')])
+        w = _csv.writer(sio)
+        w.writerow(['ID','Nombre','Apellido','Puntaje','Fecha'])
+        for r in rows:
+            if isinstance(r, dict):
+                w.writerow([r.get('id'), r.get('nombre'), r.get('apellido'),
+                            r.get('puntaje'), r.get('fecha')])
+            else:
+                w.writerow(list(r))
         data = sio.getvalue().encode('utf-8-sig')
         filename = f"ABC2_registros_{time.strftime('%Y%m%d_%H%M%S')}.csv"
         return Response(

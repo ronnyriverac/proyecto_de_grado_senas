@@ -1,179 +1,100 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Inicio — LSB NEXUS</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignSync — Inicio</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+  :root{
+    --navy-1:#0B132B; --navy-2:#172A45;
+    --royal:#0A66FF; --royal-2:#0B5ED7;
+    --gold:#FFC107; --white:#fff;
+  }
+  html,body{height:100%}
+  body{
+    min-height:100vh; margin:0; color:var(--white);
+    display:flex; align-items:center; justify-content:center; padding:20px;
+    position:relative; overflow:hidden;
+  }
+  /* Fondo con imagen + overlay para legibilidad */
+  body::before{
+    content:""; position:fixed; inset:0;
+    background:url("{{ url_for('static', filename='imagenes_inicio/fondo_lsb.jpg') }}") center/cover no-repeat;
+    filter:brightness(.9);
+    z-index:-2;
+  }
+  body::after{
+    content:""; position:fixed; inset:0;
+    background:linear-gradient(180deg, rgba(11,19,43,.85), rgba(23,42,69,.85));
+    z-index:-1;
+  }
 
-  <!-- Bootstrap 5 -->
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-  <!-- Bootstrap Icons -->
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  .shell{
+    width:min(1120px,100%); overflow:hidden; border-radius:28px;
+    background:#101728cc; /* 80% opacidad */
+    border:1px solid rgba(255,255,255,.08);
+    box-shadow:0 26px 80px rgba(0,0,0,.55);
+  }
+  .grid{ display:grid; grid-template-columns:1.05fr 1fr; }
+  @media (max-width:992px){ .grid{grid-template-columns:1fr;} }
 
-  <style>
-    :root{
-      --bg:#0b0e14;
-      --fg:#e7e7e7;
-      --muted:#9aa0a6;
-      --stroke:rgba(255,255,255,.08);
-    }
-    body{
-      min-height:100vh;
-      background:
-        radial-gradient(1200px 800px at 70% 10%, rgba(13,110,253,.25), transparent),
-        radial-gradient(1000px 700px at 0% 100%, rgba(102,16,242,.25), transparent),
-        var(--bg);
-      color:var(--fg);
-      display:flex; flex-direction:column;
-    }
-    .glass{
-      background:rgba(20,23,31,.92);
-      border:1px solid var(--stroke);
-      border-radius:22px;
-      box-shadow:0 12px 30px rgba(0,0,0,.35);
-    }
-    .brand{
-      display:flex; align-items:center; gap:.75rem;
-      font-weight:800; letter-spacing:.5px;
-    }
-    .brand-mark{
-      width:42px; height:42px; border-radius:12px;
-      background: linear-gradient(135deg, #0d6efd, #6610f2);
-      display:grid; place-items:center;
-      font-weight:900;
-    }
-    .btn-gradient{ background:linear-gradient(135deg,#0d6efd,#6610f2); border:none; }
-    .btn-gradient:hover{ filter:brightness(1.05); }
-    .btn-soft{
-      background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); color:var(--fg);
-    }
-    .btn-soft:hover{ background:rgba(255,255,255,.10); }
-    .hero-title{
-      letter-spacing:.4px;
-    }
-    .quick .card{
-      background:rgba(20,23,31,.86); border:1px solid var(--stroke);
-      border-radius:16px;
-      transition: transform .15s ease;
-    }
-    .quick .card:hover{ transform: translateY(-2px); }
-    footer{ color:var(--muted); }
-  </style>
+  .left{ background:#fff; display:flex; align-items:center; justify-content:center; padding:38px; }
+  .logo{ width:96%; max-width:400px; height:auto; object-fit:contain; }
+
+  .right{
+    position:relative; padding:48px 40px;
+    background:linear-gradient(135deg, var(--royal), var(--royal-2));
+  }
+  .brand{
+    position:absolute; top:18px; right:22px; letter-spacing:.6px;
+    font-weight:900; font-size:1.25rem;
+  }
+  .title{
+    font-size:3rem; font-weight:900; letter-spacing:.4px; margin:8px 0 12px;
+    text-shadow:0 2px 0 rgba(0,0,0,.18);
+  }
+  .subtitle{ opacity:.95; margin-bottom:24px; }
+
+  /* botones grandes, en columna, simétricos */
+  .cta{ display:flex; flex-direction:column; gap:14px; }
+  .btn-pill{
+    width:100%; border-radius:999px; padding:16px 24px;
+    font-weight:800; font-size:1.05rem;
+    display:inline-flex; align-items:center; justify-content:center; gap:.7rem;
+    box-shadow:0 12px 24px rgba(0,0,0,.18);
+  }
+  .btn-gold{ background:var(--gold); color:#1c1c1c; border:none; }
+  .btn-gold:hover{ filter:brightness(1.05); }
+  .btn-outline{ color:#fff; background:transparent; border:2px solid rgba(255,255,255,.9); }
+  .btn-outline:hover{ background:rgba(255,255,255,.15); }
+  @media (max-width:576px){ .right{padding:28px 22px;} .title{font-size:2.2rem;} }
+</style>
 </head>
 <body>
+  <div class="shell">
+    <div class="grid">
+      <section class="left">
+        <img class="logo" src="{{ url_for('static', filename='imagenes_inicio/LSB_LOGO.png') }}" alt="SignSync">
+      </section>
 
-  <!-- NAV -->
-  <nav class="navbar navbar-dark">
-    <div class="container py-3 d-flex align-items-center justify-content-between">
-      <a class="navbar-brand brand" href="{{ url_for('inicio') }}">
-        <span class="brand-mark">N</span>
-        <span>LSB NEXUS</span>
-      </a>
+      <section class="right">
+        <div class="brand">SignSync</div>
+        <h1 class="title">¡Bienvenido!</h1>
+        <p class="subtitle">Selecciona una opción para continuar.</p>
 
-      <div class="d-flex gap-2">
-        {% if session.get('usuario') %}
-          <a href="{{ url_for('seleccion') }}" class="btn btn-sm btn-gradient">
-            <i class="bi bi-grid-3x3-gap-fill me-1"></i> Ir al menú
+        <div class="cta">
+          <a class="btn btn-pill btn-gold" href="{{ url_for('registro') }}">
+            <i class="bi bi-person-plus-fill"></i> Usuario nuevo
           </a>
-          <a href="{{ url_for('logout') }}" class="btn btn-sm btn-soft">
-            <i class="bi bi-box-arrow-right me-1"></i> Salir
+          <a class="btn btn-pill btn-outline" href="{{ url_for('login') }}">
+            <i class="bi bi-box-arrow-in-right"></i> ¿Ya tienes un usuario?
           </a>
-        {% else %}
-          <a href="{{ url_for('login') }}" class="btn btn-sm btn-gradient">
-            <i class="bi bi-box-arrow-in-right me-1"></i> Iniciar sesión
-          </a>
-          <a href="{{ url_for('registro') }}" class="btn btn-sm btn-soft">
-            <i class="bi bi-person-plus me-1"></i> Registrarme
-          </a>
-        {% endif %}
-      </div>
-    </div>
-  </nav>
-
-  <!-- HERO -->
-  <main class="container flex-fill d-flex align-items-center py-5">
-    <div class="row justify-content-center w-100">
-      <div class="col-xl-7 col-lg-8 col-md-10">
-        <div class="glass p-5 text-center">
-          <!-- título directo, sin descripción larga -->
-          <h1 class="display-5 fw-bold hero-title mb-2">Bienvenido a <span class="text-nowrap">LSB NEXUS</span></h1>
-          <p class="text-secondary mb-4 d-none d-sm-block">
-            <!-- Línea mínima opcional; si no la quieres, elimina este <p> -->
-          </p>
-
-          <div class="d-grid gap-3 d-sm-flex justify-content-sm-center mb-2">
-            {% if session.get('usuario') %}
-              <a href="{{ url_for('seleccion') }}" class="btn btn-gradient btn-lg px-4">
-                <i class="bi bi-play-fill me-2"></i> Comenzar
-              </a>
-              <a href="{{ url_for('logout') }}" class="btn btn-soft btn-lg px-4">
-                <i class="bi bi-box-arrow-right me-2"></i> Cerrar sesión
-              </a>
-            {% else %}
-              <a href="{{ url_for('login') }}" class="btn btn-gradient btn-lg px-4">
-                <i class="bi bi-box-arrow-in-right me-2"></i> Entrar
-              </a>
-              <a href="{{ url_for('registro') }}" class="btn btn-soft btn-lg px-4">
-                <i class="bi bi-person-plus me-2"></i> Crear cuenta
-              </a>
-            {% endif %}
-          </div>
-
-          <!-- Accesos rápidos compactos (sin texto largo) -->
-          <div class="quick mt-4">
-            <div class="row g-3">
-              <div class="col-12 col-md-4">
-                <a class="text-decoration-none" href="{{ url_for('login') }}">
-                  <div class="card p-3 h-100 text-start">
-                    <div class="d-flex align-items-center gap-3">
-                      <div class="fs-4"><i class="bi bi-shield-lock"></i></div>
-                      <div>
-                        <div class="fw-semibold">Acceso seguro</div>
-                        <small class="text-secondary">Ingresa con tu cuenta</small>
-                      </div>
-                    </div>
-                  </div>
-                </a>
-              </div>
-              <div class="col-12 col-md-4">
-                <a class="text-decoration-none" href="{{ url_for('registro') }}">
-                  <div class="card p-3 h-100 text-start">
-                    <div class="d-flex align-items-center gap-3">
-                      <div class="fs-4"><i class="bi bi-stars"></i></div>
-                      <div>
-                        <div class="fw-semibold">Registro rápido</div>
-                        <small class="text-secondary">Crea tu perfil en minutos</small>
-                      </div>
-                    </div>
-                  </div>
-                </a>
-              </div>
-              <div class="col-12 col-md-4">
-                <a class="text-decoration-none" href="{{ url_for('seleccion') }}">
-                  <div class="card p-3 h-100 text-start">
-                    <div class="d-flex align-items-center gap-3">
-                      <div class="fs-4"><i class="bi bi-grid-3x3"></i></div>
-                      <div>
-                        <div class="fw-semibold">Ir al menú</div>
-                        <small class="text-secondary">Selecciona un módulo</small>
-                      </div>
-                    </div>
-                  </div>
-                </a>
-              </div>
-            </div>
-          </div>
-
         </div>
-      </div>
+      </section>
     </div>
-  </main>
-
-  <!-- FOOTER -->
-  <footer class="container text-center py-4">
-    <small>© {{ 2025 }} LSB NEXUS — Proyecto académico Univalle SC</small>
-  </footer>
-
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  </div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

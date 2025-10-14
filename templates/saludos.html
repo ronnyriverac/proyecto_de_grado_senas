@@ -2,125 +2,366 @@
 <html lang="es">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Saludos (HO+LA → HOLA)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Saludos — Niveles (Básico / Intermedio / Avanzado)</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
   <style>
-    :root{--bg:#0f1115;--fg:#eaeaea;--muted:#9aa4af;--accent:#5eead4;--danger:#ef4444;--card:#151823}
-    *{box-sizing:border-box}
+    :root{ --blue-600:#2563eb; --blue-700:#1d4ed8; --blue-100:#e6efff; --yellow:#ffc107; --ink:#0b2e4e; --muted:#6b7280; --bg:#f7fbff; --card:#fff; --border:#e8edf9; }
+    html,body{ height:100% }
     body{
-      margin:0; padding:24px;
-      background: radial-gradient(1200px 800px at 20% -10%, #1a1f2b 0%, var(--bg) 45%) no-repeat;
-      color:var(--fg); font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      min-height:100vh;
+      background:
+        radial-gradient(1200px 800px at 70% 10%, rgba(37,99,235,.12), transparent),
+        radial-gradient(1000px 700px at 0% 100%, rgba(13,110,253,.12), transparent),
+        var(--bg);
+      color:var(--ink);
+      display:flex; flex-direction:column;
     }
-    .wrap{max-width:1000px; margin:0 auto}
-    h1{font-size:clamp(20px,3vw,28px); margin:0 0 12px}
-    p.sub{color:var(--muted); margin:0 0 18px}
-    .controls{
-      display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px
-    }
-    button{
-      appearance:none; border:0; cursor:pointer; font-weight:600;
-      padding:10px 14px; border-radius:12px; background:var(--card); color:var(--fg);
-      transition:transform .08s ease, box-shadow .12s ease, background .15s ease;
-      box-shadow: 0 0 0 1px #222 inset, 0 6px 16px rgba(0,0,0,.25);
-    }
-    button:hover{transform:translateY(-1px)}
-    .start{background: linear-gradient(180deg, #1d3b34, #132a25), var(--card); box-shadow: 0 0 0 1px #23443d inset, 0 6px 16px rgba(0,0,0,.25)}
-    .start span{color:var(--accent)}
-    .stop{background: linear-gradient(180deg, #3a1f23, #2a1518), var(--card); box-shadow: 0 0 0 1px #4b282d inset, 0 6px 16px rgba(0,0,0,.25)}
-    .stop span{color:var(--danger)}
-    .status{font-size:14px; color:var(--muted)}
-    .card{
-      background:rgba(255,255,255,.02);
-      border:1px solid rgba(255,255,255,.08);
-      border-radius:16px; overflow:hidden
-    }
-    .videoBox{position:relative; background:#000}
-    img#stream{
-      display:block; width:100%; max-height:min(75vh,720px); object-fit:contain;
-      background:#000; aspect-ratio: 16/9;
-    }
-    .overlay{
-      position:absolute; inset:0; display:grid; place-items:center;
-      pointer-events:none; color:#cbd5e1; font-weight:600; letter-spacing:.3px;
-      background: repeating-linear-gradient(45deg, #0f111580, #0f111580 8px, #0f111500 8px, #0f111500 16px);
-      opacity:0; transition:opacity .15s ease;
-    }
-    .overlay.show{opacity:1}
-    .muted{color:#94a3b8}
-    .row{display:flex; justify-content:space-between; align-items:center; padding:12px 14px}
+    /* Topbar */
+    .topbar{ background:linear-gradient(90deg,var(--blue-600),var(--blue-700)); color:#fff; }
+    .topbar .navbar-brand{ color:#fff; font-weight:800; letter-spacing:.2px; }
+    .topbar .btn-outline-light{ --bs-btn-color:#fff; --bs-btn-border-color:rgba(255,255,255,.7); --bs-btn-hover-bg:#fff; --bs-btn-hover-color:#0b2e4e; }
+
+    /* Superficies */
+    .card-surface{ background:var(--card); border:1px solid var(--border); border-radius:18px; box-shadow:0 8px 24px rgba(2,6,23,.08); }
+
+    /* Stream */
+    .streamWrap{ position:relative; width:100%; border-radius:16px; overflow:hidden; background:#000; border:4px solid #fff; box-shadow:0 10px 24px rgba(2,6,23,.15); }
+    #stream{ width:100%; height:100%; max-height:520px; display:block; object-fit:contain; background:#000; }
+    .overlay{ position:absolute; inset:0; display:grid; place-items:center; color:#fff; font-weight:700; letter-spacing:.3px; background:rgba(2,6,23,.45); opacity:0; transition:opacity .15s ease; }
+    .overlay.show{ opacity:1 }
+
+    /* Botones */
+    .btn-brand{ background:linear-gradient(90deg,var(--blue-600),var(--blue-700)); border:none; color:#fff; border-radius:12px; }
+    .btn-brand:hover{ filter:brightness(.98); }
+    .btn-warning{ background:var(--yellow); border-color:var(--yellow); color:#000; font-weight:700; }
+
+    /* Píldoras de estado */
+    .pill{ display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border-radius:999px; background:#f1f5ff; border:1px solid #dbe6ff; color:#1e40af; font-weight:600; }
+    .pill kbd{ background:#e9edf9; padding:2px 6px; border-radius:6px; border:1px solid #dbe6ff; font-size:.8rem; }
+
+    .stat{ display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:10px; background:#f8fafc; border:1px solid #e5e7eb; }
+    .stat .label{ font-size:.8rem; color:#64748b; }
+    .stat .value{ font-weight:800; letter-spacing:.3px; }
+
+    /* Video referencia */
+    .ref-card video{ width:100%; border-radius:12px; border:3px solid #fff; box-shadow:0 8px 20px rgba(2,6,23,.08); background:#000; }
+    .ref-muted{ font-size:.8rem; color:var(--muted); }
+
+    footer{ color:#708090; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <h1>Saludos (HO + LA → HOLA)</h1>
-    <p class="sub">Pulsa <b>Iniciar</b> para abrir el stream de <code>/video_saludos</code>. Pulsa <b>Parar</b> para detenerlo. Atajo: <kbd>Espacio</kbd>.</p>
 
-    <div class="controls">
-      <button id="btnStart" class="start"><span>●</span> Iniciar cámara</button>
-      <button id="btnStop" class="stop"><span>■</span> Parar cámara</button>
-      <span id="status" class="status">Estado: <b class="muted">detenida</b></span>
-    </div>
-
-    <div class="card">
-      <div class="row">
-        <div class="status">Fuente: <code>/video_saludos</code></div>
-        <div class="status">Consejo: si no ves video, revisa permisos y sesión.</div>
-      </div>
-      <div class="videoBox">
-        <img id="stream" alt="Video saludos (MJPEG)" />
-        <div id="overlay" class="overlay">Cámara detenida</div>
+  <!-- NAV -->
+  <nav class="topbar">
+    <div class="container py-3 d-flex align-items-center justify-content-between">
+      <a class="navbar-brand" href="{{ url_for('inicio') }}">SignSync</a>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('inicio') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-house-door-fill me-1"></i> Inicio</a>
+        <a href="{{ url_for('seleccion') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-grid-3x3-gap-fill me-1"></i> Menú</a>
       </div>
     </div>
-  </div>
+  </nav>
 
+  <main class="container flex-fill my-4">
+    <!-- Migas -->
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('inicio') }}">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('seleccion') }}">Seleccionar módulo</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Saludos</li>
+      </ol>
+    </nav>
+
+    <div class="row g-4">
+      <!-- Izquierda: stream + controles -->
+      <div class="col-lg-8">
+        <div class="card-surface p-3 p-md-4">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <h2 class="h4 mb-0">Saludos — práctica y examen</h2>
+            <span id="chipEstado" class="badge text-bg-secondary">Detenida</span>
+          </div>
+
+          <!-- Barra de estado dinámica -->
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <div class="pill">
+              <i class="bi bi-diagram-3"></i>
+              <span id="nivelText">Nivel: —</span>
+            </div>
+            <div class="stat">
+              <span class="label">Progreso</span>
+              <span class="value" id="progText">0/0</span>
+            </div>
+            <div class="stat">
+              <span class="label">Objetivo</span>
+              <span class="value" id="targetText">—</span>
+            </div>
+            <div class="stat">
+              <span class="label">Tiempo</span>
+              <span class="value" id="timeText">—</span>
+            </div>
+            <div class="stat">
+              <span class="label">Puntaje</span>
+              <span class="value" id="scoreText">—</span>
+            </div>
+          </div>
+
+          <!-- Controles -->
+          <div class="d-flex gap-2 flex-wrap mb-3">
+            <button id="btnStart" class="btn btn-brand"><i class="bi bi-camera-video-fill me-1"></i> Iniciar cámara</button>
+            <button id="btnStop" class="btn btn-secondary"><i class="bi bi-stop-circle me-1"></i> Parar</button>
+
+            <button id="btnNextLevel" class="btn btn-outline-primary">
+              <i class="bi bi-shuffle me-1"></i> Siguiente nivel
+            </button>
+
+            <button id="btnReady" class="btn btn-warning d-none">
+              <i class="bi bi-flag me-1"></i> ¿Listo?
+            </button>
+
+            <a id="btnVerReg" href="{{ url_for('saludos.ver_registros_saludos') }}" class="btn btn-outline-dark ms-auto">
+              <i class="bi bi-table me-1"></i> Ver registros
+            </a>
+          </div>
+
+          <div class="streamWrap">
+            <img id="stream" alt="Video saludos (MJPEG)" />
+            <div id="overlay" class="overlay">Cámara detenida</div>
+          </div>
+
+          <div class="text-secondary small mt-2 d-flex justify-content-between flex-wrap">
+            <span>Fuente: <code>/video_saludos</code></span>
+            <span>Atajo: <kbd>Espacio</kbd> alterna iniciar/detener</span>
+          </div>
+
+          <!-- Guardar nota (se habilita solo al terminar el Nivel 3) -->
+          <div class="mt-3 d-flex gap-2 align-items-center">
+            <form id="formGuardar" action="{{ url_for('saludos.guardar_resultados_saludos') }}" method="post" class="d-flex gap-2">
+              <input type="hidden" name="puntaje" id="puntajeInput" value="">
+              <button type="submit" id="btnGuardar" class="btn btn-success d-none">
+                <i class="bi bi-save2-fill me-1"></i> Guardar nota
+              </button>
+            </form>
+            <small id="msgGuardar" class="text-muted"></small>
+          </div>
+        </div>
+      </div>
+
+      <!-- Derecha: instrucción + VIDEO de referencia + consejos -->
+      <div class="col-lg-4">
+        <div class="card-surface p-4 mb-4">
+          <h5 class="mb-2">📘 Cómo funciona</h5>
+          <ul class="text-secondary small mb-0">
+            <li><b>Básico:</b> orden fijo, con referencias.</li>
+            <li><b>Intermedio:</b> aleatorio, con referencias.</li>
+            <li><b>Avanzado (examen):</b> aleatorio, sin referencias. Pulsa <b>¿Listo?</b> para comenzar; tienes <b>5s</b> por palabra y debes sostener la seña correcta <b>≥1s</b>.</li>
+          </ul>
+        </div>
+
+        <!-- NUEVO: Video de referencia -->
+        <div id="refCard" class="card-surface p-3 ref-card mb-4" style="display:none;">
+          <h5 class="mb-2">🎬 Video de referencia</h5>
+          <video id="refVideo" controls muted playsinline preload="metadata" loop autoplay></video>
+          <div class="ref-muted mt-2">La referencia cambia automáticamente según la palabra objetivo.</div>
+        </div>
+
+        <div class="card-surface p-4">
+          <h5 class="mb-2">Consejos</h5>
+          <ul class="text-secondary small mb-0">
+            <li>Buena iluminación frente a la cámara.</li>
+            <li>Mantén la mano dentro del cuadro y evita fondos muy complejos.</li>
+            <li>Entre señas, relaja la mano para que se registre el cambio.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="container text-center py-4">
+    <small>© {{ 2025 }}  — Proyecto académico Univalle SC</small>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
   <script>
+    // ---- Elementos ----
     const img = document.getElementById('stream');
     const btnStart = document.getElementById('btnStart');
     const btnStop = document.getElementById('btnStop');
-    const statusEl = document.getElementById('status');
     const overlay = document.getElementById('overlay');
+    const chip = document.getElementById('chipEstado');
 
-    const ENDPOINT = '/video_saludos';
+    const nivelText = document.getElementById('nivelText');
+    const progText  = document.getElementById('progText');
+    const targetText= document.getElementById('targetText');
+    const timeText  = document.getElementById('timeText');
+    const scoreText = document.getElementById('scoreText');
+
+    const btnNextLevel = document.getElementById('btnNextLevel');
+    const btnReady     = document.getElementById('btnReady');
+    const btnGuardar   = document.getElementById('btnGuardar');
+    const puntajeInput = document.getElementById('puntajeInput');
+    const msgGuardar   = document.getElementById('msgGuardar');
+
+    // Referencia (NUEVO)
+    const refCard  = document.getElementById('refCard');
+    const refVideo = document.getElementById('refVideo');
+    let lastRefUrl = '';
+
+    // ---- Endpoints ----
+    const ENDPOINT_STREAM = '/video_saludos';
+    const ENDPOINT_STATE  = '/estado_saludos';
+    const ENDPOINT_NEXT   = '/saludos/next_level';
+    const ENDPOINT_READY  = '/saludos/ready';
+
+    // ---- Estado ----
     let running = false;
+    let pollTimer = null;
 
-    function setStatus(text, colorClass='muted') {
-      statusEl.innerHTML = `Estado: <b class="${colorClass}">${text}</b>`;
+    function setChip(text, type){
+      chip.textContent = text;
+      chip.className = 'badge text-bg-' + (type||'secondary');
     }
 
-    function startStream() {
-      if (running) return;
-      // cache-buster por si quedó una conexión colgada
-      img.src = `${ENDPOINT}?t=${Date.now()}`;
-      img.onload = () => setStatus('transmitiendo');
-      img.onerror = () => setStatus('error de stream', '');
+    function startStream(){
+      if(running) return;
+      img.src = `${ENDPOINT_STREAM}?t=${Date.now()}`;
       overlay.classList.remove('show');
+      setChip('Iniciando…','info');
+      img.onload  = ()=> setChip('Transmitiendo','success');
+      img.onerror = ()=> setChip('Error de stream','danger');
       running = true;
-      setStatus('iniciando…');
+      startPolling();
     }
 
-    function stopStream() {
-      if (!running) return;
-      // cortar conexión al MJPEG liberando src
+    function stopStream(){
+      if(!running) return;
       img.src = '';
       overlay.classList.add('show');
       running = false;
-      setStatus('detenida');
+      setChip('Detenida','secondary');
+      stopPolling();
+      // detiene también la referencia
+      try { refVideo.pause(); } catch(e){}
     }
 
     btnStart.addEventListener('click', startStream);
     btnStop.addEventListener('click', stopStream);
 
-    // Atajo: Espacio para alternar
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space') {
+    // Atajo espacio
+    window.addEventListener('keydown', (e)=>{
+      if(e.code === 'Space'){
         e.preventDefault();
         running ? stopStream() : startStream();
       }
     });
 
-    // Opcional: iniciar automáticamente al cargar
-    // startStream();
+    // Llamadas de control al backend
+    btnNextLevel.addEventListener('click', async ()=>{
+      try{ await fetch(ENDPOINT_NEXT, {method:'POST'}); }catch(e){}
+    });
+
+    btnReady.addEventListener('click', async ()=>{
+      try{
+        await fetch(ENDPOINT_READY, {method:'POST'});
+        btnReady.classList.add('d-none');
+      }catch(e){}
+    });
+
+    // Polling de estado
+    function startPolling(){
+      if(pollTimer) return;
+      pollTimer = setInterval(pollEstado, 600);
+      pollEstado(); // primera inmediata
+    }
+    function stopPolling(){
+      if(pollTimer){ clearInterval(pollTimer); pollTimer = null; }
+      timeText.textContent = '—';
+    }
+
+    function nivelHuman(n){
+      if(n===1) return 'Básico';
+      if(n===2) return 'Intermedio';
+      if(n===3) return 'Avanzado';
+      return '—';
+    }
+
+    function normalizeKey(txt){
+      txt = (txt || '').toLowerCase();
+      txt = txt.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      txt = txt.replace(/\s+/g,'');
+      return txt;
+    }
+
+    async function pollEstado(){
+      try{
+        const r = await fetch(ENDPOINT_STATE);
+        if(!r.ok) return;
+        const st = await r.json();
+
+        // Nivel, progreso, objetivo
+        nivelText.textContent = `Nivel: ${nivelHuman(st.level)}`;
+        progText.textContent  = `${st.idx}/${st.total||0}`;
+        targetText.textContent= st.current ? st.current.toUpperCase() : '—';
+
+        // Tiempo y puntaje (solo L3)
+        timeText.textContent  = (st.level===3 && typeof st.left === 'number') ? `${st.left.toFixed(1)}s` : '—';
+        scoreText.textContent = (st.level===3 && typeof st.score === 'number') ? Math.round(st.score) : '—';
+
+        // Botón ¿Listo?
+        if(st.level===3 && st.waiting_ready){
+          btnReady.classList.remove('d-none');
+        }else{
+          btnReady.classList.add('d-none');
+        }
+
+        // Guardar nota: solo al terminar L3
+        if(st.level===3 && st.level_done){
+          btnGuardar.classList.remove('d-none');
+          const punt = (typeof st.score === 'number') ? Math.round(st.score) : '';
+          puntajeInput.value = punt;
+          msgGuardar.textContent = punt ? `Puntaje final listo para guardar: ${punt}` : '';
+        }else{
+          btnGuardar.classList.add('d-none');
+          msgGuardar.textContent = '';
+        }
+
+        // ==== NUEVO: control del video de referencia ====
+        if(st.show_refs && st.current){
+          // Si el backend manda la URL, úsala; si no, se genera localmente
+          const url = (st.ref_video && st.ref_video.trim())
+                      ? st.ref_video
+                      : `/static/video_saludos/${normalizeKey(st.current)}.mp4`;
+
+          if(url !== lastRefUrl){
+            lastRefUrl = url;
+            refVideo.src = `${url}?t=${Date.now()}`; // cache buster
+            refCard.style.display = '';
+            try{
+              refVideo.load();
+              const p = refVideo.play(); // autoplay
+              if(p && typeof p.then === 'function') p.catch(()=>{});
+            }catch(e){}
+          }
+        }else{
+          // ocultar referencia en L3 o cuando no hay objetivo
+          try { refVideo.pause(); } catch(e){}
+          refVideo.removeAttribute('src');
+          refCard.style.display = 'none';
+          lastRefUrl = '';
+        }
+        // ================================================
+
+      }catch(e){
+        // silencio
+      }
+    }
+
+    // overlay inicial
+    overlay.classList.add('show');
   </script>
 </body>
 </html>
